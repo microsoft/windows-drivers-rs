@@ -29,8 +29,6 @@ pub mod traits;
 mod utils;
 
 mod bindgen;
-#[doc(hidden)]
-pub mod derives;
 
 use cargo_metadata::MetadataCommand;
 use serde::{Deserialize, Serialize};

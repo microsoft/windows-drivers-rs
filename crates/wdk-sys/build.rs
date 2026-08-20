@@ -37,7 +37,7 @@ use wdk_build::{
     KmdfConfig,
     UmdfConfig,
     configure_wdk_library_build_and_then,
-    derives::{BaseDerivesCallback, DerivesMap},
+    traits::{BaseTraitsCallback, TraitsMap},
 };
 
 const OUT_DIR_PLACEHOLDER: &str =
@@ -203,10 +203,10 @@ type TypesPassHandle<'scope> =
 /// explicit at the call site.
 enum ApiSubsetPass {
     /// Emits type definitions only. Collects the discovered type names for
-    /// the aggregator and consults `derive_map` so API-subset structs can
+    /// the aggregator and consults `traits_map` so ATraitsMap-subset structs can
     /// derive traits even when their fields reference blocklisted base
     /// types.
-    Types { derive_map: Arc<DerivesMap> },
+    Types { traits_map: Arc<TraitsMap> },
     /// Emits `pub const` items only.
     Constants,
     /// Emits extern function bindings only. Restricts the allowlist to
@@ -489,9 +489,9 @@ fn generate_api_subset_bindings(
     // this, bindgen treats every blocklisted base type as "unknown" and
     // suppresses derives on any API-subset struct that transitively contains
     // one — a regression of ~1,674 types vs. the single-TU build.
-    if let ApiSubsetPass::Types { derive_map } = pass {
+    if let ApiSubsetPass::Types { traits_map } = pass {
         builder =
-            builder.parse_callbacks(Box::new(BaseDerivesCallback::new(Arc::clone(derive_map))));
+            builder.parse_callbacks(Box::new(BaseTraitsCallback::new(Arc::clone(traits_map))));
     }
 
     // `regex::escape` turns path metacharacters (., \, (, )) into literal
@@ -658,7 +658,7 @@ fn bindgen_pipeline(out_path: &Path, config: &Config) -> anyhow::Result<()> {
     let (base_types_path, base_files) =
         info_span!("generate base_types.rs").in_scope(|| generate_base_types(out_path, config))?;
 
-    let derive_map = Arc::new(DerivesMap::from_file(&base_types_path)?);
+    let traits_map = Arc::new(TraitsMap::from_file(&base_types_path)?);
     let base_files = &base_files;
 
     let mut api_subset_types: Vec<(String, Vec<String>)> = Vec::new();
@@ -688,7 +688,7 @@ fn bindgen_pipeline(out_path: &Path, config: &Config) -> anyhow::Result<()> {
 
             // Types pass
             let current_span = Span::current();
-            let derive_map = Arc::clone(&derive_map);
+            let traits_map = Arc::clone(&traits_map);
             types_handles.push(
                 thread::Builder::new()
                     .name(format!("bindgen {api_subset_name} types"))
@@ -697,7 +697,7 @@ fn bindgen_pipeline(out_path: &Path, config: &Config) -> anyhow::Result<()> {
                             .in_scope(|| {
                                 let discovered_type_names = generate_api_subset_bindings(
                                     out_path, config, api_subset_name, api_subset,
-                                    base_files, &ApiSubsetPass::Types { derive_map },
+                                    base_files, &ApiSubsetPass::Types { traits_map },
                                 )?;
                                 Ok((api_subset_name.to_string(), discovered_type_names))
                             })
