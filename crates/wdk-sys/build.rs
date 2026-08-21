@@ -37,7 +37,7 @@ use wdk_build::{
     KmdfConfig,
     UmdfConfig,
     configure_wdk_library_build_and_then,
-    traits::{BaseTraitsCallback, TraitsMap},
+    traits::TraitsMap,
 };
 
 const OUT_DIR_PLACEHOLDER: &str =
@@ -203,10 +203,10 @@ type TypesPassHandle<'scope> =
 /// explicit at the call site.
 enum ApiSubsetPass {
     /// Emits type definitions only. Collects the discovered type names for
-    /// the aggregator and consults `traits_map` so ATraitsMap-subset structs can
-    /// derive traits even when their fields reference blocklisted base
+    /// the aggregator and consults `traits_map` so ATraitsMap-subset structs
+    /// can derive traits even when their fields reference blocklisted base
     /// types.
-    Types { traits_map: Arc<TraitsMap> },
+    Types { traits_map: TraitsMap },
     /// Emits `pub const` items only.
     Constants,
     /// Emits extern function bindings only. Restricts the allowlist to
@@ -391,9 +391,15 @@ fn generate_base_functions(out_path: &Path, config: &Config) -> Result<(), Confi
     let header_contents = config.bindgen_header_contents([ApiSubset::Base])?;
     trace!(header_contents = ?header_contents);
 
-    let bindgen_builder = bindgen::Builder::wdk_default(config)?
-        .with_codegen_config(FUNCTIONS_CODEGEN)
-        .header_contents(&format!("{outfile_name}-input.h"), &header_contents);
+    let bindgen_builder = {
+        let mut builder = bindgen::Builder::wdk_default(config)?
+            .with_codegen_config(FUNCTIONS_CODEGEN)
+            .header_contents(&format!("{outfile_name}-input.h"), &header_contents);
+        if let Some(raw_lines) = config.bindgen_library_link_raw_lines(ApiSubset::Base) {
+            builder = builder.raw_line(raw_lines);
+        }
+        builder
+    };
     trace!(bindgen_builder = ?bindgen_builder);
 
     let output_file_path = out_path.join(format!("{outfile_name}.rs"));
@@ -412,10 +418,18 @@ fn generate_wdf(out_path: &Path, config: &Config) -> Result<(), ConfigError> {
         let header_contents = config.bindgen_header_contents(BASE_API_SUBSETS.iter().copied())?;
         trace!(header_contents = ?header_contents);
 
-        let bindgen_builder = bindgen::Builder::wdk_default(config)?
-            .with_codegen_config(FUNCTIONS_CODEGEN)
-            .header_contents("wdf-input.h", &header_contents)
-            .allowlist_file("(?i).*wdf.*");
+        let bindgen_builder = {
+            let mut builder = bindgen::Builder::wdk_default(config)?
+                .with_codegen_config(FUNCTIONS_CODEGEN)
+                .header_contents("wdf-input.h", &header_contents)
+                // Only generate for files that are prefixed with (case-insensitive) wdf (ie.
+                // /some/path/WdfSomeHeader.h), to prevent duplication of code in ntddk.rs
+                .allowlist_file("(?i).*wdf.*");
+            if let Some(raw_lines) = config.bindgen_library_link_raw_lines(ApiSubset::Wdf) {
+                builder = builder.raw_line(raw_lines);
+            }
+            builder
+        };
         trace!(bindgen_builder = ?bindgen_builder);
 
         let output_file_path = out_path.join("wdf.rs");
@@ -484,14 +498,14 @@ fn generate_api_subset_bindings(
     if let Some(callbacks) = &api_subset_callbacks {
         builder = builder.parse_callbacks(Box::new(callbacks.clone()));
     }
+
     // Answers `blocklisted_type_implements_trait` for API-subset type passes
     // by consulting the derive set parsed from the base-types source. Without
     // this, bindgen treats every blocklisted base type as "unknown" and
     // suppresses derives on any API-subset struct that transitively contains
     // one — a regression of ~1,674 types vs. the single-TU build.
     if let ApiSubsetPass::Types { traits_map } = pass {
-        builder =
-            builder.parse_callbacks(Box::new(BaseTraitsCallback::new(Arc::clone(traits_map))));
+        builder = builder.parse_callbacks(Box::new(traits_map.clone()));
     }
 
     // `regex::escape` turns path metacharacters (., \, (, )) into literal
@@ -519,6 +533,10 @@ fn generate_api_subset_bindings(
     if matches!(pass, ApiSubsetPass::Functions) {
         for header_file in config.headers(api_subset)? {
             builder = builder.allowlist_file(format!("(?i).*{}.*", regex::escape(&header_file)));
+        }
+
+        if let Some(raw_lines) = config.bindgen_library_link_raw_lines(api_subset) {
+            builder = builder.raw_line(raw_lines);
         }
     }
     trace!(bindgen_builder = ?builder);
@@ -658,7 +676,7 @@ fn bindgen_pipeline(out_path: &Path, config: &Config) -> anyhow::Result<()> {
     let (base_types_path, base_files) =
         info_span!("generate base_types.rs").in_scope(|| generate_base_types(out_path, config))?;
 
-    let traits_map = Arc::new(TraitsMap::from_file(&base_types_path)?);
+    let traits_map = TraitsMap::from_file(&base_types_path)?;
     let base_files = &base_files;
 
     let mut api_subset_types: Vec<(String, Vec<String>)> = Vec::new();
@@ -688,7 +706,7 @@ fn bindgen_pipeline(out_path: &Path, config: &Config) -> anyhow::Result<()> {
 
             // Types pass
             let current_span = Span::current();
-            let traits_map = Arc::clone(&traits_map);
+            let traits_map_clone = traits_map.clone();
             types_handles.push(
                 thread::Builder::new()
                     .name(format!("bindgen {api_subset_name} types"))
@@ -697,7 +715,7 @@ fn bindgen_pipeline(out_path: &Path, config: &Config) -> anyhow::Result<()> {
                             .in_scope(|| {
                                 let discovered_type_names = generate_api_subset_bindings(
                                     out_path, config, api_subset_name, api_subset,
-                                    base_files, &ApiSubsetPass::Types { traits_map },
+                                    base_files, &ApiSubsetPass::Types { traits_map: traits_map_clone },
                                 )?;
                                 Ok((api_subset_name.to_string(), discovered_type_names))
                             })
