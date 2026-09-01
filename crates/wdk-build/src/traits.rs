@@ -204,7 +204,7 @@ impl TryFrom<Vec<String>> for TraitsSet {
 
     /// Builds a `TraitsSet` from a list of implemented traits.
     ///
-    /// Returns [`TraitsError::UntrackedTraits`] if all traits are not tracked.
+    /// Returns [`TraitsError::UntrackedTraits`] if no traits are tracked.
     fn try_from(trait_names: Vec<String>) -> Result<Self, TraitsError> {
         let mut set = Self::default();
 
@@ -257,6 +257,14 @@ impl ParseCallbacks for TraitsMap {
         name: &str,
         derive_trait: DeriveTrait,
     ) -> Option<ImplementsTrait> {
+        // As of bindgen v0.72.1, implementing the `blocklisted_type_implements_trait`
+        // callback skips default behavior. The default behavior marks `stdint`
+        // types as implementing all tracked traits. This is replicated here for
+        // trait parity. Link to this in bindgen source can be found here:
+        // https://github.com/rust-lang/rust-bindgen/blob/d874de8d646d9b8a3e7ba2db2bcd52f2fba8f1f5/bindgen/ir/context.rs#L2355-L2371
+        if is_stdint_type(name) {
+            return Some(ImplementsTrait::Yes);
+        }
         if !self.types.contains_key(name) {
             return None;
         }
@@ -264,6 +272,25 @@ impl ParseCallbacks for TraitsMap {
             return Some(ImplementsTrait::Yes);
         }
         Some(ImplementsTrait::No)
+    }
+}
+
+// Is the given type a type from <stdint.h> that corresponds to a Rust primitive
+// type? Modified version of `bindgen`'s function of the same name.
+// `bindgen` v0.72.1 version of this function can be found
+// [here](https://github.com/rust-lang/rust-bindgen/blob/d874de8d646d9b8a3e7ba2db2bcd52f2fba8f1f5/bindgen/ir/context.rs#L2377-L2386)
+fn is_stdint_type(name: &str) -> bool {
+    #[allow(
+        clippy::match_like_matches_macro,
+        clippy::match_same_arms,
+        reason = "the shape of the match statement should be identical to bindgen's function for \
+                  comparison"
+    )]
+    match name {
+        "int8_t" | "uint8_t" | "int16_t" | "uint16_t" | "int32_t" | "uint32_t" | "int64_t"
+        | "uint64_t" | "uintptr_t" | "intptr_t" | "ptrdiff_t" => true,
+        "size_t" | "ssize_t" => true,
+        _ => false,
     }
 }
 
@@ -300,7 +327,7 @@ impl TraitsMap {
     ///
     /// Returns:
     /// - [`TraitsError::Parse`] if `source` is not valid Rust
-    /// - [`TraitsError::UnsupportedSynNodeVariant`] or
+    /// - [`TraitsError::UnsupportedNodeVariant`] or
     ///   [`TraitsError::UnsupportedNodeShape`] if a classified construct does
     ///   not match any recognized bindgen output shape
     /// - [`TraitsError::UnresolvedTypeAlias`] or
@@ -1565,7 +1592,7 @@ mod tests {
         }
 
         #[test]
-        fn str_implements_all_except_copy_and_default() {
+        fn str_implements_all_except_copy() {
             let expected = TraitsSet {
                 copy: false,
                 ..TraitsSet::all()
@@ -2290,6 +2317,29 @@ mod tests {
                 map.blocklisted_type_implements_trait("Nonexistent", DeriveTrait::Debug),
                 None
             );
+        }
+
+        #[test]
+        fn stdint_type_returns_yes() {
+            let map = TraitsMap::from_source("").expect("parses");
+
+            for trait_ in [
+                DeriveTrait::Copy,
+                DeriveTrait::Debug,
+                DeriveTrait::Default,
+                DeriveTrait::Hash,
+                DeriveTrait::PartialEqOrPartialOrd,
+            ] {
+                assert!(matches!(
+                    map.blocklisted_type_implements_trait("int32_t", trait_),
+                    Some(ImplementsTrait::Yes)
+                ));
+
+                assert!(matches!(
+                    map.blocklisted_type_implements_trait("size_t", trait_),
+                    Some(ImplementsTrait::Yes)
+                ));
+            }
         }
     }
 }
