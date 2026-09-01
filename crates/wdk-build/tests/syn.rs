@@ -1,14 +1,14 @@
 // Copyright (c) Microsoft Corporation
 // License: MIT OR Apache-2.0
 
-//! Integration tests for [`wdk_build::traits::TraitsMap`] driven through
+//! Integration tests for [`wdk_build::syn::TraitsMap`] driven through
 //! [`TraitsMap::from_file`]: writes a representative bindgen source snippet
 //! to a temp file and asserts the recovered trait sets match each documented
 //! bindgen output shape.
 
 use assert_fs::{NamedTempFile, fixture::FileWriteStr};
 use bindgen::callbacks::{DeriveTrait, ParseCallbacks};
-use wdk_build::traits::{TraitsError, TraitsMap};
+use wdk_build::syn::{TraitsError, TraitsMap};
 
 const ALL_TRAITS: &[DeriveTrait] = &[
     DeriveTrait::Copy,
