@@ -5,14 +5,13 @@
 //! implement.
 
 use std::{
-    collections::HashMap,
-    path::{Path as FsPath, PathBuf},
+    collections::HashMap, path::{Path as FsPath, PathBuf},
 };
 
 use bindgen::callbacks::{DeriveTrait, ImplementsTrait, ParseCallbacks};
 use syn::{Attribute, Item, ItemImpl, ItemUse, Path, PathArguments, Type, UseTree};
 use thiserror::Error;
-use tracing::{Level, trace};
+use tracing::{Level, info, trace};
 
 /// Primitives that implement every tracked trait.
 const PRIMITIVES_DERIVE_ALL: &[&str] = &[
@@ -284,7 +283,7 @@ fn is_stdint_type(name: &str) -> bool {
         clippy::match_like_matches_macro,
         clippy::match_same_arms,
         reason = "the shape of the match statement should be identical to bindgen's function for \
-                  comparison"
+                comparison"
     )]
     match name {
         "int8_t" | "uint8_t" | "int16_t" | "uint16_t" | "int32_t" | "uint32_t" | "int64_t"
@@ -342,17 +341,20 @@ impl TraitsMap {
         };
 
         let mut type_aliases: HashMap<String, String> = HashMap::default();
-        for (key, source) in extract_idents_and_traits_from_items(&file.items)? {
-            match source {
-                TraitsSource::Direct(traits_set) => {
-                    if let Some(value) = traits_map.types.get_mut(&key) {
-                        value.append(traits_set);
-                    } else {
-                        traits_map.types.insert(key, traits_set);
+
+        for item in file.items {
+            for (key, source) in extract_idents_and_traits_from_item(&item)? {
+                match source {
+                    TraitsSource::Direct(traits_set) => {
+                        if let Some(value) = traits_map.types.get_mut(&key) {
+                            value.append(traits_set);
+                        } else {
+                            traits_map.types.insert(key, traits_set);
+                        }
                     }
-                }
-                TraitsSource::TypeAlias(aliased_to) => {
-                    type_aliases.insert(key, aliased_to);
+                    TraitsSource::TypeAlias(aliased_to) => {
+                        type_aliases.insert(key, aliased_to);
+                    }
                 }
             }
         }
@@ -413,6 +415,57 @@ impl TraitsMap {
         Ok(())
     }
 }
+
+/// todo
+pub fn ident_list(paths: Vec<&std::path::Path>) -> Result<(), TraitsError> {
+    let files  = paths.into_iter()
+        .map(|path| {
+            std::fs::read_to_string(path).map_err(|source| TraitsError::Io {
+                path: path.to_path_buf(),
+                source,
+            })
+        })
+        .collect::<Result<Vec<_>, _>>()?
+        .into_iter()
+        .map(|source| {
+            syn::parse_str::<syn::File>(&source).map_err(TraitsError::Parse)
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+
+    let mut idents_map: HashMap<String, &Item> = HashMap::default();
+    let mut identical_dupes: Vec<&Item> = Vec::default(); 
+    let mut non_identical_dupes: Vec<(&Item, &Item)> = Vec::default();
+
+    for file in files.iter() {
+        for item in file.items.iter() {
+            let idents: Vec<(String, TraitsSource)> = extract_idents_and_traits_from_item(item)?;
+
+            for (ident, _) in idents {
+                if idents_map.contains_key(&ident) {
+                    let duped_item = idents_map[&ident];
+
+                    if duped_item == item {
+                        identical_dupes.push(item);
+                    }
+                    else {
+                        non_identical_dupes.push((item, duped_item));
+                    }
+                }
+                else {
+                    idents_map.insert(ident, item);
+                }
+            }
+        }
+    }
+
+    info!("IDENTICAL DUPLICATES");
+    info!("{identical_dupes:?}");
+
+    info!("NON IDENTICAL DUPLICATES");
+    info!("{non_identical_dupes:?}");
+    Ok(())
+}
+
 
 /// Classify the type-defining [`syn::Item`]s in `items`, returning their
 /// type names and [`TraitsSource`]s.
@@ -509,62 +562,58 @@ impl TraitsMap {
 /// - [`TraitsError::UnsupportedNodeVariant`] for `Item` variants other than
 ///   Struct/Union/Enum/Type/Mod/Use/Impl/Const
 /// - any error propagated from the per-shape classifiers
-#[tracing::instrument(level = "trace", skip(items), err(level = "trace"))]
-fn extract_idents_and_traits_from_items(
-    items: &[Item],
+#[tracing::instrument(level = "trace", err(level = "trace"))]
+fn extract_idents_and_traits_from_item(
+    item: &Item,
 ) -> Result<Vec<(String, TraitsSource)>, TraitsError> {
-    let mut traits: Vec<(String, TraitsSource)> = vec![];
-
-    for item in items {
-        trace!(?item);
-        match item {
-            Item::Struct(s) => {
-                trace!("Item recognized as a struct");
-                traits.push((
-                    s.ident.to_string(),
-                    extract_derived_traits_from_attrs(&s.attrs),
-                ));
+    let mut traits = vec![];
+    match item {
+        Item::Struct(s) => {
+            trace!("Item recognized as a struct");
+            traits.push((
+                s.ident.to_string(),
+                extract_derived_traits_from_attrs(&s.attrs),
+            ));
+        }
+        Item::Union(u) => {
+            trace!("Item recognized as a union");
+            traits.push((
+                u.ident.to_string(),
+                extract_derived_traits_from_attrs(&u.attrs),
+            ));
+        }
+        Item::Enum(e) => {
+            trace!("Item recognized as an enum");
+            traits.push((
+                e.ident.to_string(),
+                extract_derived_traits_from_attrs(&e.attrs),
+            ));
+        }
+        Item::Type(t) => {
+            trace!("Item recognized as a type");
+            traits.push((t.ident.to_string(), extract_traits_from_type(&t.ty)?));
+        }
+        Item::Mod(m) => {
+            trace!("Item recognized as a mod");
+            traits.extend(extract_idents_and_traits_from_mod(m)?);
+        }
+        Item::Use(u) => {
+            trace!("Item recognized as a use");
+            traits.push(extract_ident_and_traits_from_use(u)?);
+        }
+        Item::Impl(i) => {
+            trace!("Item recognized as an impl");
+            if let Some(key_trait_pair) = parse_impl_for_ident_and_trait(i) {
+                traits.push(key_trait_pair);
             }
-            Item::Union(u) => {
-                trace!("Item recognized as a union");
-                traits.push((
-                    u.ident.to_string(),
-                    extract_derived_traits_from_attrs(&u.attrs),
-                ));
-            }
-            Item::Enum(e) => {
-                trace!("Item recognized as an enum");
-                traits.push((
-                    e.ident.to_string(),
-                    extract_derived_traits_from_attrs(&e.attrs),
-                ));
-            }
-            Item::Type(t) => {
-                trace!("Item recognized as a type");
-                traits.push((t.ident.to_string(), extract_traits_from_type(&t.ty)?));
-            }
-            Item::Mod(m) => {
-                trace!("Item recognized as a mod");
-                traits.extend(extract_idents_and_traits_from_mod(m)?);
-            }
-            Item::Use(u) => {
-                trace!("Item recognized as a use");
-                traits.push(extract_ident_and_traits_from_use(u)?);
-            }
-            Item::Impl(i) => {
-                trace!("Item recognized as an impl");
-                if let Some(key_trait_pair) = parse_impl_for_ident_and_trait(i) {
-                    traits.push(key_trait_pair);
-                }
-            }
-            Item::Const(_) => {
-                trace!("No traits can be extracted from item.");
-            }
-            other => {
-                return Err(TraitsError::UnsupportedNodeVariant {
-                    node: format!("{other:?}"),
-                });
-            }
+        }
+        Item::Const(_) => {
+            trace!("No traits can be extracted from item.");
+        }
+        other => {
+            return Err(TraitsError::UnsupportedNodeVariant {
+                node: format!("{other:?}"),
+            });
         }
     }
     Ok(traits)
@@ -706,7 +755,7 @@ fn extract_traits_from_type(ty: &Type) -> Result<TraitsSource, TraitsError> {
             let TraitsSource::Direct(mut traits) = inner_traits else {
                 return Err(TraitsError::UnsupportedNodeShape {
                     reason: "arrays whose element type is an alias and length is greater than 32 \
-                             is not supported"
+                            is not supported"
                         .to_string(),
                     node: format!("{arr:?}"),
                 });
@@ -735,7 +784,7 @@ fn extract_traits_from_type(ty: &Type) -> Result<TraitsSource, TraitsError> {
 
             Err(TraitsError::UnsupportedNodeShape {
                 reason: "TypePath is not a function pointer, core ffi type, primitive, or \
-                         parsable type alias"
+                        parsable type alias"
                     .to_string(),
                 node: format!("{tp:?}"),
             })
@@ -776,8 +825,12 @@ fn extract_idents_and_traits_from_mod(
         return Ok(vec![]);
     };
     let prefix = format!("{}::", m.ident);
-
-    let mut mod_items_traits = extract_idents_and_traits_from_items(mod_items)?;
+ 
+    let mut mod_items_traits = vec![];
+    for item in mod_items {
+        let other_vec = extract_idents_and_traits_from_item(item)?;
+        mod_items_traits.extend(other_vec);
+    }
 
     for (key, _) in &mut mod_items_traits {
         key.insert_str(0, &prefix);
@@ -1736,13 +1789,19 @@ mod tests {
         }
     }
 
-    mod extract_idents_and_traits_from_items {
+    mod extract_idents_and_traits_from_item {
         use super::*;
 
         #[track_caller]
         fn extract(source: &str) -> Result<Vec<(String, TraitsSource)>, TraitsError> {
             let file: syn::File = parse_str(source).expect("test source should parse");
-            extract_idents_and_traits_from_items(&file.items)
+            let mut idents_and_traits = vec![];
+            for item in file.items {
+                let other_vec = extract_idents_and_traits_from_item(&item)?;
+                idents_and_traits.extend(other_vec);
+            }
+
+            Ok(idents_and_traits)
         }
 
         #[track_caller]
