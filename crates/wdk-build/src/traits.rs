@@ -23,8 +23,8 @@ const PRIMITIVES_DERIVE_ALL: &[&str] = &[
 /// Primitives that implement every tracked trait except `Hash`.
 const PRIMITIVES_DERIVE_ALL_EXCEPT_HASH: &[&str] = &["f16", "f32", "f64", "f128"];
 
-/// Primitives that implement every tracked trait except `Copy`.
-const PRIMITIVES_DERIVE_ALL_EXCEPT_COPY: &[&str] = &["str"];
+/// Primitives that implement every tracked trait except `Copy` and `Default`.
+const PRIMITIVES_DERIVE_ALL_EXCEPT_COPY_AND_DEFAULT: &[&str] = &["str"];
 
 /// [`core::ffi`] types that implement every tracked trait.
 const FFI_DERIVE_ALL: &[&str] = &[
@@ -994,15 +994,17 @@ fn parse_path_for_primitive_traits(path: &Path) -> Option<TraitsSet> {
         return Some(set);
     }
 
-    if PRIMITIVES_DERIVE_ALL_EXCEPT_COPY
+    if PRIMITIVES_DERIVE_ALL_EXCEPT_COPY_AND_DEFAULT
         .iter()
         .any(|s| segs[0].ident == s)
     {
         trace!(
-            "Path is recognized as a primitive in the `PRIMITIVES_DERIVE_ALL_EXCEPT_COPY` array"
+            "Path is recognized as a primitive in the \
+             `PRIMITIVES_DERIVE_ALL_EXCEPT_COPY_AND_DEFAULT` array"
         );
         let mut set = TraitsSet::all();
         set.remove(DeriveTrait::Copy);
+        set.remove(DeriveTrait::Default);
 
         return Some(set);
     }
@@ -1255,7 +1257,7 @@ mod tests {
         }
 
         #[test]
-        fn correct_traits_for_all_except_copy() {
+        fn correct_traits_for_all_except_copy_and_default() {
             let traits = parse_path_for_primitive_traits(&parse_str("str").unwrap());
             assert!(traits.is_some());
 
@@ -1265,6 +1267,7 @@ mod tests {
                 generated_traits,
                 TraitsSet {
                     copy: false,
+                    default: false,
                     ..TraitsSet::all()
                 }
             );
@@ -1592,12 +1595,13 @@ mod tests {
         }
 
         #[test]
-        fn str_implements_all_except_copy() {
+        fn str_implements_all_except_copy_and_default() {
             let expected = TraitsSet {
                 copy: false,
+                default: false,
                 ..TraitsSet::all()
             };
-            for name in PRIMITIVES_DERIVE_ALL_EXCEPT_COPY {
+            for name in PRIMITIVES_DERIVE_ALL_EXCEPT_COPY_AND_DEFAULT {
                 let ty: Type = parse_str(name).unwrap();
                 match extract_traits_from_type(&ty).unwrap() {
                     TraitsSource::Direct(set) => assert_eq!(set, expected, "{name}"),
@@ -1978,7 +1982,7 @@ mod tests {
             let mut union: Vec<&str> = PRIMITIVES_DERIVE_ALL
                 .iter()
                 .chain(PRIMITIVES_DERIVE_ALL_EXCEPT_HASH)
-                .chain(PRIMITIVES_DERIVE_ALL_EXCEPT_COPY)
+                .chain(PRIMITIVES_DERIVE_ALL_EXCEPT_COPY_AND_DEFAULT)
                 .copied()
                 .collect();
             union.sort_unstable();
@@ -2019,7 +2023,7 @@ mod tests {
                 assert!(PRIMITIVES_DERIVE_ALL_EXCEPT_HASH.contains(s));
             }
             for s in all_except_copy_and_default {
-                assert!(PRIMITIVES_DERIVE_ALL_EXCEPT_COPY.contains(s));
+                assert!(PRIMITIVES_DERIVE_ALL_EXCEPT_COPY_AND_DEFAULT.contains(s));
             }
         }
 
