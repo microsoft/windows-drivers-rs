@@ -451,7 +451,7 @@ fn kmdf_driver_with_multiple_target_kinds_and_archs_builds_successfully() {
         assert_eq!(builds, 1, "{stderr}");
 
         let skipped_bin =
-            format!("Skipping packaging of {package_name}: target kind [Bin] is not cdylib");
+            format!("Skipping packaging of {package_name}: target kind is bin not cdylib");
         assert_eq!(stderr.matches(&skipped_bin).count(), 2, "{stderr}");
 
         for (target_arch, target_triple, inf_arch) in [
@@ -459,9 +459,7 @@ fn kmdf_driver_with_multiple_target_kinds_and_archs_builds_successfully() {
             ("arm64", AARCH64_TARGET_TRIPLE_NAME, "NTarm64"),
         ] {
             assert!(
-                stderr.contains(&format!(
-                    "Packaging driver {package_name} for {target_arch}"
-                )),
+                stderr.contains(&format!("Packaging driver {package_name} ({target_arch})")),
                 "{stderr}"
             );
             verify_driver_package_files(

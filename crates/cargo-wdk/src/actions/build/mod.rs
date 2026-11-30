@@ -343,8 +343,12 @@ impl<'a> BuildAction<'a> {
 
             if !target_kind.contains(&TargetKind::CDyLib) {
                 debug!(
-                    "Skipping packaging of {package_name}: target kind {target_kind:?} is not \
-                     cdylib"
+                    "Skipping packaging of {package_name}: target kind is {} not cdylib",
+                    target_kind
+                        .iter()
+                        .map(ToString::to_string)
+                        .collect::<Vec<_>>()
+                        .join(", ")
                 );
                 continue;
             }
@@ -364,7 +368,7 @@ impl<'a> BuildAction<'a> {
                 .parent()
                 .expect("Cargo manifest always has a parent directory");
 
-            info!("Packaging driver {package_name} for {target_arch}");
+            info!("Packaging driver {package_name} ({target_arch})");
             PackageTask::new(
                 PackageTaskParams {
                     package_name,
@@ -384,7 +388,7 @@ impl<'a> BuildAction<'a> {
                 self.fs,
             )
             .run()?;
-            info!("Finished packaging driver {package_name} for {target_arch}");
+            info!("Finished packaging driver {package_name} ({target_arch})");
         }
 
         debug!(

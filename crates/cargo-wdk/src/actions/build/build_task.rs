@@ -11,7 +11,7 @@ use anyhow::Result;
 use cargo_metadata::Message;
 use clap_cargo::Features;
 use mockall_double::double;
-use tracing::debug;
+use tracing::{debug, info};
 use wdk_build::CpuArchitecture;
 
 use super::{Profile, error::BuildTaskError, features_to_cargo_args, to_target_triple};
@@ -89,7 +89,7 @@ impl<'a> BuildTask<'a> {
     pub fn run(
         &self,
     ) -> Result<impl Iterator<Item = Result<Message, std::io::Error>>, BuildTaskError> {
-        debug!("Running cargo build");
+        info!("Running cargo build");
         let mut args = vec!["build".to_string()];
         args.push("--message-format=json-render-diagnostics".to_string());
         if let Some(path) = self.manifest_path.to_str() {
