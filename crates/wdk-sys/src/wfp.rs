@@ -6,8 +6,10 @@
 //!
 //! This module contains all bindings to functions, constants, methods,
 //! constructors and destructors for the kernel-mode WFP headers (`fwpsk.h` and
-//! `fwpmk.h`). Types are not included in this module, but are available in the
-//! top-level `wdk_sys` module.
+//! `fwpmk.h`), plus the NDIS `NET_BUFFER`/`NET_BUFFER_LIST` routines from
+//! `ndis/nblapi.h` that a callout uses to access packet data. Types are not
+//! included in this module, but are available in the top-level `wdk_sys`
+//! module.
 //!
 //! The user-mode WFP management API (`fwpmu.h`) ships in the Windows SDK rather
 //! than the WDK, so it is not exposed here.
