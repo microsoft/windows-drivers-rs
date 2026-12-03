@@ -19,19 +19,26 @@
 /// inferred from them.
 mod wfp_routine_signatures {
     use wdk_sys::{
+        BOOLEAN,
         FWPM_CALLOUT0,
         FWPM_FILTER0,
         FWPM_SESSION0,
         FWPS_CALLOUT3,
         GUID,
         HANDLE,
+        NDIS_STATUS,
+        NET_BUFFER,
+        NET_BUFFER_ALLOCATE_MDL,
+        NET_BUFFER_FREE_MDL,
         NET_BUFFER_LIST,
         NTSTATUS,
         PSECURITY_DESCRIPTOR,
+        PVOID,
         SEC_WINNT_AUTH_IDENTITY_W,
         UINT16,
         UINT32,
         UINT64,
+        ULONG,
         wchar_t,
         wfp,
     };
@@ -96,4 +103,29 @@ mod wfp_routine_signatures {
         wdk_sys::FWPS_NET_BUFFER_LIST_NOTIFY_FN1,
         UINT32,
     ) -> NTSTATUS = wfp::FwpsNetBufferListAssociateContext1;
+
+    // Packet data access (`ndis/nblapi.h`). A callout reads the payload of the
+    // `NET_BUFFER`s it classifies through these, and they are exported by
+    // `ndis.sys` rather than by the WFP import libraries.
+    const _NDIS_GET_DATA_BUFFER: unsafe extern "C" fn(
+        *mut NET_BUFFER,
+        ULONG,
+        PVOID,
+        ULONG,
+        ULONG,
+    ) -> PVOID = wfp::NdisGetDataBuffer;
+
+    const _NDIS_ADVANCE_NET_BUFFER_DATA_START: unsafe extern "C" fn(
+        *mut NET_BUFFER,
+        ULONG,
+        BOOLEAN,
+        NET_BUFFER_FREE_MDL,
+    ) = wfp::NdisAdvanceNetBufferDataStart;
+
+    const _NDIS_RETREAT_NET_BUFFER_DATA_START: unsafe extern "C" fn(
+        *mut NET_BUFFER,
+        ULONG,
+        ULONG,
+        NET_BUFFER_ALLOCATE_MDL,
+    ) -> NDIS_STATUS = wfp::NdisRetreatNetBufferDataStart;
 }

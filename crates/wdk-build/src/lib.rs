@@ -1051,11 +1051,18 @@ impl Config {
         // and `fwpmk.h` the kernel-mode filter engine management API used to
         // add the callout's filters. `netioddk.h` is not listed: it is pulled
         // in by `fwpsk.h` and allowlisting it would duplicate definitions.
+        //
+        // `ndis/nblapi.h` provides the `NET_BUFFER`/`NET_BUFFER_LIST` routines
+        // (`NdisGetDataBuffer`, `NdisAdvanceNetBufferDataStart`,
+        // `NdisAllocateCloneNetBufferList`, ...) that a callout needs to read,
+        // clone or inject the packets it classifies. `fwpsk.h` already
+        // includes it through `ndis.h`; listing it allowlists only those
+        // routines rather than the rest of the NDIS miniport API.
         if matches!(
             self.driver_config,
             DriverConfig::Wdm | DriverConfig::Kmdf(_)
         ) {
-            vec!["fwpsk.h", "fwpmk.h"]
+            vec!["fwpsk.h", "fwpmk.h", "ndis/nblapi.h"]
         } else {
             vec![]
         }
@@ -1152,7 +1159,11 @@ impl Config {
             ApiSubset::Hid => self.hid_libraries(),
             ApiSubset::Minifilter => vec![LinkDirective::new("fltMgr")],
             ApiSubset::Wfp => {
-                vec![LinkDirective::new("fwpkclnt"), LinkDirective::new("netio")]
+                vec![
+                    LinkDirective::new("fwpkclnt"),
+                    LinkDirective::new("netio"),
+                    LinkDirective::new("ndis"),
+                ]
             }
             ApiSubset::Wdf
             | ApiSubset::Gpio
