@@ -2,7 +2,7 @@
 
 A port of the WDK [`inspect`](https://github.com/microsoft/Windows-driver-samples/tree/main/network/trans/inspect) Windows Filtering Platform callout sample, reduced to a single inspection callout at the `FWPM_LAYER_ALE_AUTH_CONNECT_V4` layer.
 
-The driver registers a callout with the filter engine via `FwpsCalloutRegister3`, then adds a sublayer, a callout object, and a filter that matches outbound TCP connections. For each connection the classify callback prints the remote address and port, and permits the connection.
+The driver registers a callout via `FwpsCalloutRegister2`, then adds a sublayer, a callout object, and an inspection filter that matches outbound TCP connections. The classify callback logs the remote address and port and returns `FWP_ACTION_CONTINUE` when it can write the action, leaving the decision to other filters.
 
 Unlike the other samples in this directory, this driver is not a Plug and Play device driver: it is a WDM kernel driver that links `fwpkclnt.lib` and `netio.lib` and is installed as a `SERVICE_KERNEL_DRIVER` in the `WFPCALLOUTS` setup class. This is enabled by the `wfp` feature of `wdk-sys`, which is a member of the API subset axis (alongside `gpio`, `hid`, `storage`, etc.) rather than a distinct driver model.
 

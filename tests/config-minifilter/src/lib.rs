@@ -13,6 +13,43 @@
 //! runtime component at all, so a bindgen regression that drops a routine or
 //! changes an argument type is a build failure.
 
+// Exercise the pre-existing generated enum constants and function signatures
+// together: handwritten Rust enums with the same names are not compatible.
+mod base_binding_compatibility {
+    use wdk_sys::{
+        _FILE_INFORMATION_CLASS::FileRenameInformation,
+        _KEY_VALUE_INFORMATION_CLASS::KeyValuePartialInformation,
+        FILE_INFORMATION_CLASS,
+        HANDLE,
+        KEY_VALUE_INFORMATION_CLASS,
+        NTSTATUS,
+        PIO_STATUS_BLOCK,
+        PULONG,
+        PUNICODE_STRING,
+        PVOID,
+        ULONG,
+        ntddk::{ZwQueryInformationFile, ZwQueryValueKey},
+    };
+
+    const _: KEY_VALUE_INFORMATION_CLASS = KeyValuePartialInformation;
+    const _: FILE_INFORMATION_CLASS = FileRenameInformation;
+    const _: unsafe extern "C" fn(
+        HANDLE,
+        PUNICODE_STRING,
+        KEY_VALUE_INFORMATION_CLASS,
+        PVOID,
+        ULONG,
+        PULONG,
+    ) -> NTSTATUS = ZwQueryValueKey;
+    const _: unsafe extern "C" fn(
+        HANDLE,
+        PIO_STATUS_BLOCK,
+        PVOID,
+        ULONG,
+        FILE_INFORMATION_CLASS,
+    ) -> NTSTATUS = ZwQueryInformationFile;
+}
+
 /// Signatures of the Filter Manager routines a minifilter cannot avoid calling.
 /// Written out longhand so that they are checked against `fltKernel.h` via the
 /// generated bindings rather than inferred from them.

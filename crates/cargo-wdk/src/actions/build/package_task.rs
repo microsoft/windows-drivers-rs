@@ -1642,10 +1642,8 @@ mod tests {
             // to a barrier
             // 2. Both increment a counter `active` while they run holding
             // the mutex
-            // 3. Both also increment another counter `completed` when they
-            //    finish
-            // 4. We verify that `active` never exceeds 1 i.e. there's no
-            //    concurrent
+            // 3. Both also increment another counter `completed` when they finish
+            // 4. We verify that `active` never exceeds 1 i.e. there's no concurrent
             // execution and `completed` is 2 at the end i.e. both threads run
             // to completion
 

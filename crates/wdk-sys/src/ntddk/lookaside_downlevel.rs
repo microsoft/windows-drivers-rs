@@ -226,6 +226,7 @@ fn name_of(name: &'static [WCHAR]) -> UNICODE_STRING {
 /// This is what makes the shims self-contained: there is no initialisation a
 /// consumer has to remember to call from `DriverEntry`, and therefore no way to
 /// get an unresolved-pointer call by forgetting it.
+#[inline]
 fn resolve(cache: &AtomicUsize, name: &'static [WCHAR]) -> usize {
     let cached = cache.load(Ordering::Relaxed);
     if cached != UNRESOLVED {
@@ -281,6 +282,7 @@ fn resolve(cache: &AtomicUsize, name: &'static [WCHAR]) -> usize {
               bindgen-generated extern of the same name"
 )]
 #[must_use]
+#[inline] // Emit kernel references only in consumers that use the shim.
 pub unsafe extern "C" fn ExAllocateFromLookasideListEx(Lookaside: PLOOKASIDE_LIST_EX) -> PVOID {
     let resolved = resolve(&ALLOCATE_FROM_LOOKASIDE, &ALLOCATE_NAME);
 
@@ -411,6 +413,7 @@ pub unsafe extern "C" fn ExAllocateFromLookasideListEx(Lookaside: PLOOKASIDE_LIS
     reason = "bindings in this crate retain their original C names, and this one replaces a \
               bindgen-generated extern of the same name"
 )]
+#[inline] // Emit kernel references only in consumers that use the shim.
 pub unsafe extern "C" fn ExFreeToLookasideListEx(Lookaside: PLOOKASIDE_LIST_EX, Entry: PVOID) {
     let resolved = resolve(&FREE_TO_LOOKASIDE, &FREE_NAME);
 

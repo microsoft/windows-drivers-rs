@@ -8,7 +8,7 @@
 
 use std::{
     env,
-    fs::File,
+    fs::{self, File},
     io::Write,
     panic,
     path::{Path, PathBuf},
@@ -241,13 +241,78 @@ fn initialize_tracing() -> Result<(), ParseError> {
     Ok(())
 }
 
+const NDIS_OVERLAY: &str = "ndis-overlay.json";
+
+fn prepare_ndis_overlay(out_path: &Path, config: &Config) -> Result<(), ConfigError> {
+    if !cfg!(feature = "wfp") {
+        return Ok(());
+    }
+
+    let mut roots = Vec::new();
+    if !matches!(config.driver_config, DriverConfig::Umdf(_))
+        && let Some(header) = config
+            .include_paths()?
+            .map(|path| path.join("ndis.h"))
+            .find(|path| path.is_file())
+    {
+        const MACRO: &str = "NDIS_API_VERSION_AVAILABLE(major,minor)";
+        const EXPRESSION: &str = "((((0x ## major) << 8) + (0x ## minor)) >= NDIS_MIN_API)";
+        let legacy = format!("#define {MACRO} {EXPRESSION}");
+        println!("cargo::rerun-if-changed={}", header.display());
+        let contents =
+            fs::read_to_string(&header).map_err(|source| IoError::with_path(&header, source))?;
+        if contents.contains(&legacy) {
+            // Older ndis.h (including WDK 22621) relies on the traditional
+            // MSVC preprocessor expanding arguments before token pasting.
+            // Match newer WDKs by adding an expansion layer for Clang.
+            let patched = contents.replace(
+                &legacy,
+                &format!(
+                    "#define {MACRO} WDK_BINDGEN_{MACRO}\n#define WDK_BINDGEN_{MACRO} {EXPRESSION}"
+                ),
+            );
+            let replacement = out_path.join("ndis-bindgen.h");
+            fs::write(&replacement, patched)
+                .map_err(|source| IoError::with_path(&replacement, source))?;
+            roots.push(serde_json::json!({
+                "type": "file",
+                "name": header,
+                "external-contents": replacement,
+            }));
+        }
+    }
+
+    // Preserve the original filename for bindgen allowlists and #include
+    // lookup, without modifying the installed WDK or MSVC's C compilation.
+    let overlay = serde_json::json!({
+        "version": 0,
+        "case-sensitive": false,
+        "use-external-names": false,
+        "roots": roots,
+    });
+    let path = out_path.join(NDIS_OVERLAY);
+    fs::write(&path, overlay.to_string()).map_err(|source| IoError::with_path(path, source))?;
+    Ok(())
+}
+
+fn bindings_with_ndis(out_path: &Path, config: &Config) -> Result<bindgen::Builder, ConfigError> {
+    let mut builder = bindgen::Builder::wdk_default(config)?;
+    if cfg!(feature = "wfp") {
+        builder = builder.clang_args([
+            "-ivfsoverlay".to_string(),
+            out_path.join(NDIS_OVERLAY).display().to_string(),
+        ]);
+    }
+    Ok(builder)
+}
+
 fn generate_constants(out_path: &Path, config: &Config) -> Result<(), ConfigError> {
     info!("Generating bindings to WDK: constants.rs");
 
     let header_contents = config.bindgen_header_contents(ENABLED_API_SUBSETS.iter().copied())?;
     trace!(header_contents = ?header_contents);
 
-    let bindgen_builder = bindgen::Builder::wdk_default(config)?
+    let bindgen_builder = bindings_with_ndis(out_path, config)?
         .with_codegen_config(CodegenConfig::VARS)
         .header_contents("constants-input.h", &header_contents);
     trace!(bindgen_builder = ?bindgen_builder);
@@ -266,7 +331,7 @@ fn generate_types(out_path: &Path, config: &Config) -> Result<(), ConfigError> {
     let header_contents = config.bindgen_header_contents(ENABLED_API_SUBSETS.iter().copied())?;
     trace!(header_contents = ?header_contents);
 
-    let bindgen_builder = bindgen::Builder::wdk_default(config)?
+    let bindgen_builder = bindings_with_ndis(out_path, config)?
         .with_codegen_config(CodegenConfig::TYPES)
         .header_contents("types-input.h", &header_contents);
     trace!(bindgen_builder = ?bindgen_builder);
@@ -653,7 +718,7 @@ fn generate_wfp(out_path: &Path, config: &Config) -> Result<(), ConfigError> {
     trace!(header_contents = ?header_contents);
 
     let bindgen_builder = {
-        let mut builder = bindgen::Builder::wdk_default(config)?
+        let mut builder = bindings_with_ndis(out_path, config)?
             .with_codegen_config((CodegenConfig::TYPES | CodegenConfig::VARS).complement())
             .header_contents("wfp-input.h", &header_contents);
 
@@ -1056,6 +1121,7 @@ fn main() -> anyhow::Result<()> {
             }
         }
 
+        prepare_ndis_overlay(&out_path, &config)?;
         thread::scope(|thread_scope| {
             let mut thread_join_handles = Vec::new();
 

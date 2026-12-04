@@ -214,6 +214,7 @@ fn name_of(name: &'static [WCHAR]) -> UNICODE_STRING {
 /// This is what makes the shim self-contained: there is no initialisation a
 /// consumer has to remember to call from `DriverEntry`, and therefore no way
 /// to get an unresolved-pointer call by forgetting it.
+#[inline]
 fn resolve() -> usize {
     let cached = EX_ALLOCATE_POOL2.load(Ordering::Relaxed);
     if cached != UNRESOLVED {
@@ -348,6 +349,7 @@ const _: () = {
               bindgen-generated extern of the same name"
 )]
 #[must_use]
+#[inline] // Emit kernel references only in consumers that use the shim.
 pub unsafe extern "C" fn ExAllocatePool2(
     Flags: POOL_FLAGS,
     NumberOfBytes: SIZE_T,
