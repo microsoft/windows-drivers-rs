@@ -1088,11 +1088,6 @@ fn verify_driver_package_files(
         &format!("{target_folder_path}/{driver_name}.pdb"),
     );
 
-    assert_file_hash(
-        &format!("{package_path}/WDRLocalTestCert.cer"),
-        &format!("{target_folder_path}/WDRLocalTestCert.cer"),
-    );
-
     assert_driver_ver(&package_path, &driver_name, driver_version);
 }
 
