@@ -140,7 +140,7 @@ pub struct BuildArgs {
 
     /// Custom arguments to pass to `signtool sign` when signing the driver
     /// binary and the catalog file, e.g.
-    /// `--signtool-args '/fd SHA512 /n "CN=WDRLocalTestCert, O=Foo"'`.
+    /// `--signtool-args "/fd SHA512 /n 'CN=WDRLocalTestCert, O=Foo'"`.
     #[arg(
         long,
         value_name = "ARGS",
@@ -157,7 +157,7 @@ pub struct BuildArgs {
     pub verify_signature: bool,
 
     /// Custom arguments to pass to `inf2cat` when generating the catalog file,
-    /// e.g. `--inf2cat-args '/os:10_x64,10_GE_X64 /uselocaltime'`. `/driver:`
+    /// e.g. `--inf2cat-args "/os:10_x64,10_GE_X64 /uselocaltime"`. `/driver:`
     /// and `/drv:` are not allowed because cargo-wdk passes them by default.
     #[arg(
         long,
@@ -168,7 +168,7 @@ pub struct BuildArgs {
     pub inf2cat_args: Option<PassthroughArgs>,
 
     /// Custom arguments to pass to `stampinf` when generating the INF file,
-    /// e.g. `--stampinf-args '-d 01/01/2026 -v 1.2.3.4 -p "Contoso Ltd"'`.
+    /// e.g. `--stampinf-args "-d 01/01/2026 -v 1.2.3.4 -p 'Contoso Ltd'"`.
     #[arg(
         long,
         value_name = "ARGS",
@@ -180,7 +180,7 @@ pub struct BuildArgs {
     pub stampinf_args: Option<PassthroughArgs>,
 
     /// Custom arguments to pass to `infverif` when validating the INF,
-    /// e.g. `--infverif-args '/rulever 10.0.22621 /info'`.
+    /// e.g. `--infverif-args "/provider 'Contoso' /info"`.
     #[arg(
         long,
         value_name = "ARGS",
