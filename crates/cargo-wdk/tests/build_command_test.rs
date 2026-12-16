@@ -922,10 +922,10 @@ fn kmdf_driver_with_custom_infverif_args_builds_successfully() {
         None,
         None,
         None,
-        Some(&["--infverif-args", "-osver NT.10.0...16299", "-v"]),
+        Some(&["--infverif-args", "-info /stampinf", "-v"]),
     );
     assert!(
-        stderr.contains("\"-osver\", \"NT.10.0...16299\""),
+        stderr.contains("\"-info\", \"/stampinf\""),
         "expected `--infverif-args` to be forwarded to `infverif`; stderr:\n{stderr}"
     );
 }
