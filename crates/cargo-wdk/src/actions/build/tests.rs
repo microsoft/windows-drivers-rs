@@ -545,7 +545,7 @@ pub fn given_a_driver_project_when_self_signed_exists_then_it_should_skip_callin
         .expect_certmgr_exists_check(Some(expected_certmgr_output))
         .expect_signtool_sign_driver_binary_sys_file(driver_name, &cwd, None)
         .expect_signtool_sign_cat_file(driver_name, &cwd, None)
-        .expect_certmgr_create_cert_from_store(driver_name, &cwd, Some(expected_create_cert_output))
+        .expect_certmgr_export_cert_from_store(driver_name, &cwd, Some(expected_create_cert_output))
         .expect_infverif(driver_name, &cwd, None, None)
         .expect_signtool_verify_driver_binary_sys_file(driver_name, &cwd, None)
         .expect_signtool_verify_cat_file(driver_name, &cwd, None);
@@ -604,7 +604,7 @@ pub fn given_a_driver_project_when_package_dir_exists_then_it_is_removed_and_rec
         .expect_makecert(None)
         .expect_signtool_sign_driver_binary_sys_file(driver_name, &cwd, None)
         .expect_signtool_sign_cat_file(driver_name, &cwd, None)
-        .expect_certmgr_create_cert_from_store(driver_name, &cwd, None)
+        .expect_certmgr_export_cert_from_store(driver_name, &cwd, None)
         .expect_infverif(driver_name, &cwd, None, None);
 
     assert_build_action_run_with_env_is_success(
@@ -1619,7 +1619,7 @@ pub fn given_a_workspace_with_multiple_driver_and_non_driver_projects_when_cwd_i
         .expect_makecert(None)
         .expect_signtool_sign_driver_binary_sys_file(driver_name_1, &workspace_root_dir, None)
         .expect_signtool_sign_cat_file(driver_name_1, &workspace_root_dir, None)
-        .expect_certmgr_create_cert_from_store(driver_name_1, &workspace_root_dir, None)
+        .expect_certmgr_export_cert_from_store(driver_name_1, &workspace_root_dir, None)
         .expect_signtool_verify_driver_binary_sys_file(driver_name_1, &workspace_root_dir, None)
         .expect_signtool_verify_cat_file(driver_name_1, &workspace_root_dir, None)
         .expect_infverif(driver_name_1, &workspace_root_dir, None, None);
@@ -3102,7 +3102,7 @@ impl TestBuildAction {
             .expect_makecert(None)
             .expect_signtool_sign_driver_binary_sys_file(driver_name, &cwd, None)
             .expect_signtool_sign_cat_file(driver_name, &cwd, None)
-            .expect_certmgr_create_cert_from_store(driver_name, &cwd, None);
+            .expect_certmgr_export_cert_from_store(driver_name, &cwd, None);
         if !verify_signature {
             return expectations;
         }
@@ -3170,7 +3170,7 @@ impl TestBuildAction {
             .expect_makecert(None)
             .expect_signtool_sign_driver_binary_sys_file(driver_name, cwd, None)
             .expect_signtool_sign_cat_file(driver_name, cwd, None)
-            .expect_certmgr_create_cert_from_store(driver_name, cwd, None)
+            .expect_certmgr_export_cert_from_store(driver_name, cwd, None)
             .expect_infverif(driver_name, cwd, None, None);
         if !verify_signature {
             return expectations;
@@ -3649,7 +3649,7 @@ impl TestBuildAction {
         self
     }
 
-    fn expect_certmgr_create_cert_from_store(
+    fn expect_certmgr_export_cert_from_store(
         mut self,
         driver_name: &str,
         driver_dir: &Path,
