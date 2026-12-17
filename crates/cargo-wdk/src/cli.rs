@@ -180,7 +180,7 @@ pub struct BuildArgs {
     pub stampinf_args: Option<PassthroughArgs>,
 
     /// Custom arguments to pass to `infverif` when validating the INF,
-    /// e.g. `--infverif-args "/provider 'Contoso' /info"`.
+    /// e.g. `--infverif-args "/provider 'Contoso Ltd' /info"`.
     #[arg(
         long,
         value_name = "ARGS",
