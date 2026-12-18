@@ -39,6 +39,7 @@ use crate::{
         error::{BuildActionError, PackageTaskError},
         to_target_triple,
     },
+    args::StringArg,
     providers::error::{CommandError, FileError},
 };
 
@@ -3556,29 +3557,29 @@ impl TestBuildAction {
 
         if let DriverConfig::Kmdf(kmdf_config) = wdk_metadata.driver_model {
             let expected_cat_file_name = format!("{expected_driver_name_underscored}.cat");
-            let expected_stampinf_args: Vec<String> = vec![
-                "-f".to_string(),
-                expected_dest_driver_inf_path.to_string_lossy().to_string(),
-                "-d".to_string(),
-                "*".to_string(),
-                "-a".to_string(),
-                target_arch.to_string(),
-                "-c".to_string(),
-                expected_cat_file_name,
-                "-v".to_string(),
-                "*".to_string(),
-                "-k".to_string(),
-                format!(
+            let expected_stampinf_args: Vec<StringArg> = vec![
+                StringArg::plain("-f"),
+                StringArg::plain(expected_dest_driver_inf_path.to_string_lossy()),
+                StringArg::plain("-d"),
+                StringArg::plain("*"),
+                StringArg::plain("-a"),
+                StringArg::plain(target_arch.to_string()),
+                StringArg::plain("-c"),
+                StringArg::plain(expected_cat_file_name),
+                StringArg::plain("-v"),
+                StringArg::plain("*"),
+                StringArg::plain("-k"),
+                StringArg::plain(format!(
                     "{}.{}",
                     kmdf_config.kmdf_version_major, kmdf_config.target_kmdf_version_minor
-                ),
+                )),
             ];
 
             self.mock_run_command
-                .expect_run()
+                .expect_run_with_args()
                 .withf(
                     move |command: &dyn AsRef<Path>,
-                          args: &[&str],
+                          args: &[StringArg],
                           _env_vars: &Option<&HashMap<&str, &str>>,
                           _working_dir: &Option<&Path>|
                           -> bool {
@@ -3589,7 +3590,7 @@ impl TestBuildAction {
                              {expected_stampinf_args:?}"
                         );
                         command == Path::new(expected_stampinf_command)
-                            && args == expected_stampinf_args
+                            && args == expected_stampinf_args.as_slice()
                     },
                 )
                 .once()
@@ -3631,20 +3632,20 @@ impl TestBuildAction {
             CpuArchitecture::Amd64 => "10_x64",
             CpuArchitecture::Arm64 => "Server10_arm64",
         };
-        let expected_inf2cat_args: Vec<String> = vec![
-            format!(
+        let expected_inf2cat_args: Vec<StringArg> = vec![
+            StringArg::plain(format!(
                 "/driver:{}",
                 expected_final_package_dir_path.to_string_lossy()
-            ),
-            format!("/os:{}", expected_inf2cat_arg),
-            "/uselocaltime".to_string(),
+            )),
+            StringArg::plain(format!("/os:{expected_inf2cat_arg}")),
+            StringArg::plain("/uselocaltime"),
         ];
 
         self.mock_run_command
-            .expect_run()
+            .expect_run_with_args()
             .withf(
                 move |command: &dyn AsRef<Path>,
-                      args: &[&str],
+                      args: &[StringArg],
                       _env_vars: &Option<&HashMap<&str, &str>>,
                       _working_dir: &Option<&Path>|
                       -> bool {
@@ -3654,7 +3655,8 @@ impl TestBuildAction {
                         "expected_command: {expected_inf2cat_command}, expected_args: \
                          {expected_inf2cat_args:?}"
                     );
-                    command == Path::new(expected_inf2cat_command) && args == expected_inf2cat_args
+                    command == Path::new(expected_inf2cat_command)
+                        && args == expected_inf2cat_args.as_slice()
                 },
             )
             .once()
@@ -3828,37 +3830,38 @@ impl TestBuildAction {
         // sign driver binary using signtool
         let expected_dest_driver_binary_path =
             expected_final_package_dir_path.join(format!("{expected_driver_name_underscored}.sys"));
-        let expected_signtool_args: Vec<String> = vec![
-            "sign".to_string(),
-            "/v".to_string(),
-            "/s".to_string(),
-            "WDRTestCertStore".to_string(),
-            "/n".to_string(),
-            "WDRLocalTestCert".to_string(),
-            "/t".to_string(),
-            "http://timestamp.digicert.com".to_string(),
-            "/fd".to_string(),
-            "SHA256".to_string(),
-            expected_dest_driver_binary_path
-                .to_string_lossy()
-                .to_string(),
+        let expected_signtool_args: Vec<StringArg> = vec![
+            StringArg::plain("sign"),
+            StringArg::plain("/v"),
+            StringArg::plain("/s"),
+            StringArg::plain("WDRTestCertStore"),
+            StringArg::plain("/n"),
+            StringArg::plain("WDRLocalTestCert"),
+            StringArg::plain("/t"),
+            StringArg::plain("http://timestamp.digicert.com"),
+            StringArg::plain("/fd"),
+            StringArg::plain("SHA256"),
+            StringArg::plain(
+                expected_dest_driver_binary_path
+                    .to_string_lossy()
+                    .to_string(),
+            ),
         ];
 
         self.mock_run_command
-            .expect_run_with_redaction()
+            .expect_run_with_args()
             .withf(
                 move |command: &dyn AsRef<Path>,
-                      args: &[&str],
-                      _redaction_indices: &[usize],
+                      args: &[StringArg],
                       _env_vars: &Option<&HashMap<&str, &str>>,
                       _working_dir: &Option<&Path>|
                       -> bool {
                     command.as_ref() == Path::new(expected_signtool_command)
-                        && args == expected_signtool_args
+                        && args == expected_signtool_args.as_slice()
                 },
             )
             .once()
-            .returning(move |_, _, _, _, _| match override_output.clone() {
+            .returning(move |_, _, _, _| match override_output.clone() {
                 Some(output) => match output.status.code() {
                     Some(0) => Ok(Output {
                         status: ExitStatus::from_raw(0),
@@ -3891,37 +3894,38 @@ impl TestBuildAction {
         // sign driver cat file using signtool
         let expected_dest_driver_cat_file_path =
             expected_final_package_dir_path.join(format!("{expected_driver_name_underscored}.cat"));
-        let expected_signtool_args: Vec<String> = vec![
-            "sign".to_string(),
-            "/v".to_string(),
-            "/s".to_string(),
-            "WDRTestCertStore".to_string(),
-            "/n".to_string(),
-            "WDRLocalTestCert".to_string(),
-            "/t".to_string(),
-            "http://timestamp.digicert.com".to_string(),
-            "/fd".to_string(),
-            "SHA256".to_string(),
-            expected_dest_driver_cat_file_path
-                .to_string_lossy()
-                .to_string(),
+        let expected_signtool_args: Vec<StringArg> = vec![
+            StringArg::plain("sign"),
+            StringArg::plain("/v"),
+            StringArg::plain("/s"),
+            StringArg::plain("WDRTestCertStore"),
+            StringArg::plain("/n"),
+            StringArg::plain("WDRLocalTestCert"),
+            StringArg::plain("/t"),
+            StringArg::plain("http://timestamp.digicert.com"),
+            StringArg::plain("/fd"),
+            StringArg::plain("SHA256"),
+            StringArg::plain(
+                expected_dest_driver_cat_file_path
+                    .to_string_lossy()
+                    .to_string(),
+            ),
         ];
 
         self.mock_run_command
-            .expect_run_with_redaction()
+            .expect_run_with_args()
             .withf(
                 move |command: &dyn AsRef<Path>,
-                      args: &[&str],
-                      _redaction_indices: &[usize],
+                      args: &[StringArg],
                       _env_vars: &Option<&HashMap<&str, &str>>,
                       _working_dir: &Option<&Path>|
                       -> bool {
                     command.as_ref() == Path::new(expected_signtool_command)
-                        && args == expected_signtool_args
+                        && args == expected_signtool_args.as_slice()
                 },
             )
             .once()
-            .returning(move |_, _, _, _, _| match override_output.clone() {
+            .returning(move |_, _, _, _| match override_output.clone() {
                 Some(output) => match output.status.code() {
                     Some(0) => Ok(Output {
                         status: ExitStatus::from_raw(0),
@@ -4062,11 +4066,11 @@ impl TestBuildAction {
         expected_sample_flag: Option<&str>,
         override_output: Option<Output>,
     ) -> Self {
-        let mut expected_infverif_args = vec!["/v".to_string(), "/u".to_string()];
+        let mut expected_infverif_args = vec![StringArg::plain("/v"), StringArg::plain("/u")];
         if self.sample_class
             && let Some(sample_flag) = expected_sample_flag
         {
-            expected_infverif_args.push(sample_flag.to_string());
+            expected_infverif_args.push(StringArg::plain(sample_flag));
         }
         let expected_infverif_command: &'static str = "infverif";
         let expected_driver_name_underscored = driver_name.replace('-', "_");
@@ -4075,18 +4079,20 @@ impl TestBuildAction {
             expected_target_dir.join(format!("{expected_driver_name_underscored}_package"));
         let expected_dest_inf_file_path =
             expected_final_package_dir_path.join(format!("{expected_driver_name_underscored}.inf"));
-        expected_infverif_args.push(expected_dest_inf_file_path.to_string_lossy().to_string());
+        expected_infverif_args.push(StringArg::plain(
+            expected_dest_inf_file_path.to_string_lossy(),
+        ));
 
         self.mock_run_command
-            .expect_run()
+            .expect_run_with_args()
             .withf(
                 move |command: &dyn AsRef<Path>,
-                      args: &[&str],
+                      args: &[StringArg],
                       _env_vars: &Option<&HashMap<&str, &str>>,
                       _working_dir: &Option<&Path>|
                       -> bool {
                     command.as_ref() == Path::new(expected_infverif_command)
-                        && args == expected_infverif_args
+                        && args == expected_infverif_args.as_slice()
                 },
             )
             .once()

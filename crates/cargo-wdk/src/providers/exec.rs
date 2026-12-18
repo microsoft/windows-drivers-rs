@@ -23,6 +23,7 @@ use mockall::automock;
 use tracing::debug;
 
 use super::error::CommandError;
+use crate::args::StringArg;
 
 /// Provides limited access to `std::process::Command` methods
 #[derive(Debug, Default)]
@@ -41,48 +42,31 @@ impl CommandExec {
         env_vars: Option<&HashMap<&str, &str>>,
         working_dir: Option<&Path>,
     ) -> Result<Output, CommandError> {
-        self.run_with_redaction(path, args, &[], env_vars, working_dir)
+        let plain_args: Vec<StringArg> = args.iter().map(|&arg| StringArg::plain(arg)).collect();
+        self.run_with_args(path, &plain_args, env_vars, working_dir)
     }
 
-    /// Runs an executable specified by a path or a bare name with the specified
-    /// arguments, environment variables, and working directory, while redacting
-    /// sensitive arguments from logs and error messages. The
-    /// `redaction_indices` parameter specifies the indices of arguments to be
-    /// redacted.
-    ///
-    /// # Panics
-    /// If any index in `redaction_indices` is out of bounds for `args`.
+    /// Runs an executable specified by a path or a bare name with typed
+    /// [`StringArg`] arguments, redacting [`StringArg::Sensitive`] values from
+    /// logs and error messages.
     #[mockall::concretize]
-    pub fn run_with_redaction<P: AsRef<Path>>(
+    pub fn run_with_args<P: AsRef<Path>>(
         &self,
         path: P,
-        args: &[&str],
-        redaction_indices: &[usize],
+        args: &[StringArg],
         env_vars: Option<&HashMap<&str, &str>>,
         working_dir: Option<&Path>,
     ) -> Result<Output, CommandError> {
         let command = path.as_ref();
-        assert!(
-            redaction_indices.iter().all(|&i| i < args.len()),
-            "redaction index out of bounds for {} argument(s): {redaction_indices:?}",
-            args.len()
-        );
-        let log_args: Vec<&str> = args
-            .iter()
-            .enumerate()
-            .map(|(i, arg)| {
-                if redaction_indices.contains(&i) {
-                    "<hidden>"
-                } else {
-                    *arg
-                }
-            })
-            .collect();
+        let log_args: Vec<&str> = args.iter().map(StringArg::as_log_str).collect();
         let mut cmd = Command::new(command);
         let command = command.to_string_lossy();
         debug!("Running: {} {:?}", command, log_args);
 
-        cmd.args(args);
+        cmd.args(args.iter().map(|arg| match arg {
+            StringArg::Plain(s) => s.as_str(),
+            StringArg::Sensitive(secret) => secret.extract_string(),
+        }));
 
         if let Some(env) = env_vars {
             for (key, value) in env {
@@ -120,6 +104,7 @@ mod tests {
     use std::{env, ffi::OsString, fs, os::windows::ffi::OsStringExt, path::PathBuf};
 
     use super::CommandExec;
+    use crate::args::StringArg;
 
     #[test]
     fn run_executes_non_unicode_executable_path() {
@@ -142,13 +127,15 @@ mod tests {
     }
 
     #[test]
-    fn run_with_redaction_redacts_secret_arg_in_error() {
+    fn run_with_args_redacts_sensitive_arg_in_error() {
         let exec = CommandExec::default();
         let err = exec
-            .run_with_redaction(
+            .run_with_args(
                 "cargo_wdk_nonexistent_command_xyz",
-                &["--password", "supersecret"],
-                &[1],
+                &[
+                    StringArg::plain("--password"),
+                    StringArg::sensitive("supersecret"),
+                ],
                 None,
                 None,
             )
@@ -169,10 +156,24 @@ mod tests {
     }
 
     #[test]
-    #[should_panic(expected = "redaction index out of bounds")]
-    fn run_with_redaction_panics_on_out_of_bounds_index() {
+    fn run_with_args_passes_unredacted_sensitive_arg_to_command() {
         let exec = CommandExec::default();
-        // Only one argument (index 0); index 1 is out of bounds.
-        let _ = exec.run_with_redaction("cmd", &["/C"], &[1], None, None);
+        let output = exec
+            .run_with_args(
+                "cmd.exe",
+                &[
+                    StringArg::plain("/D"),
+                    StringArg::plain("/C"),
+                    StringArg::plain("echo"),
+                    StringArg::sensitive("supersecret"),
+                ],
+                None,
+                None,
+            )
+            .expect("cmd.exe echo should succeed");
+        assert_eq!(
+            String::from_utf8_lossy(&output.stdout).trim(),
+            "supersecret"
+        );
     }
 }
