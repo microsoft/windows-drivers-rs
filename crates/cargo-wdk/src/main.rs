@@ -7,6 +7,7 @@
 /// The `regex-syntax` and `regex-automata` crates have multiple version
 /// dependencies because of the `matchers` crate. This will be resolved by <https://github.com/tokio-rs/tracing/pull/3219>
 mod actions;
+mod args;
 mod cli;
 mod providers;
 mod trace;
