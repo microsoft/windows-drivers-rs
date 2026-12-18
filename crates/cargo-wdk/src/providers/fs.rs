@@ -11,7 +11,7 @@
 #![allow(clippy::unused_self)]
 
 use std::{
-    fs::{File, OpenOptions, copy, create_dir, create_dir_all, read_dir, remove_dir_all, rename},
+    fs::{File, OpenOptions, copy, create_dir, create_dir_all, read_dir, remove_dir_all},
     io::{Read, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
 };
@@ -72,10 +72,6 @@ impl Fs {
                 })
             })
             .collect()
-    }
-
-    pub fn rename(&self, src: &Path, dest: &Path) -> Result<(), FileError> {
-        rename(src, dest).map_err(|e| FileError::RenameError(src.to_owned(), dest.to_owned(), e))
     }
 
     pub fn remove_dir_all(&self, path: &Path) -> Result<(), FileError> {

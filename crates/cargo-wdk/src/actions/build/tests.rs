@@ -536,8 +536,7 @@ pub fn given_a_driver_project_when_self_signed_exists_then_it_should_skip_callin
         .expect_read_driver_binary(driver_name, &cwd, target_arch)
         .expect_final_package_dir_created(driver_name, &cwd, true)
         .expect_inx_file_exists(driver_name, &cwd, true)
-        .expect_rename_driver_binary_dll_to_sys(driver_name, &cwd)
-        .expect_copy_driver_binary_sys_to_package_folder(driver_name, &cwd, true)
+        .expect_copy_driver_binary_to_package_folder(driver_name, &cwd, true)
         .expect_copy_pdb_file_to_package_folder(driver_name, &cwd, true)
         .expect_copy_inx_file_to_package_folder(driver_name, &cwd, true, &cwd)
         .expect_stampinf(driver_name, &cwd, target_arch, None)
@@ -596,8 +595,7 @@ pub fn given_a_driver_project_when_package_dir_exists_then_it_is_removed_and_rec
         .expect_read_driver_binary(driver_name, &cwd, target_arch)
         .expect_final_package_dir_created(driver_name, &cwd, true)
         .expect_inx_file_exists(driver_name, &cwd, true)
-        .expect_rename_driver_binary_dll_to_sys(driver_name, &cwd)
-        .expect_copy_driver_binary_sys_to_package_folder(driver_name, &cwd, true)
+        .expect_copy_driver_binary_to_package_folder(driver_name, &cwd, true)
         .expect_copy_pdb_file_to_package_folder(driver_name, &cwd, true)
         .expect_copy_inx_file_to_package_folder(driver_name, &cwd, true, &cwd)
         .expect_stampinf(driver_name, &cwd, target_arch, None)
@@ -704,8 +702,7 @@ pub fn given_a_driver_project_when_copy_of_an_artifact_fails_then_the_package_sh
             .expect_read_driver_binary(driver_name, &cwd, target_arch)
             .expect_final_package_dir_created(driver_name, &cwd, true)
             .expect_inx_file_exists(driver_name, &cwd, true)
-            .expect_rename_driver_binary_dll_to_sys(driver_name, &cwd)
-            .expect_copy_driver_binary_sys_to_package_folder(driver_name, &cwd, false);
+            .expect_copy_driver_binary_to_package_folder(driver_name, &cwd, false);
 
     let build_action = initialize_build_action(
         &cwd,
@@ -763,8 +760,7 @@ pub fn given_a_driver_project_when_stampinf_command_execution_fails_then_package
         .expect_read_driver_binary(driver_name, &cwd, target_arch)
         .expect_final_package_dir_created(driver_name, &cwd, true)
         .expect_inx_file_exists(driver_name, &cwd, true)
-        .expect_rename_driver_binary_dll_to_sys(driver_name, &cwd)
-        .expect_copy_driver_binary_sys_to_package_folder(driver_name, &cwd, true)
+        .expect_copy_driver_binary_to_package_folder(driver_name, &cwd, true)
         .expect_copy_pdb_file_to_package_folder(driver_name, &cwd, true)
         .expect_copy_inx_file_to_package_folder(driver_name, &cwd, true, &cwd)
         .expect_stampinf(
@@ -830,8 +826,7 @@ pub fn given_a_driver_project_when_inf2cat_command_execution_fails_then_package_
         .expect_read_driver_binary(driver_name, &cwd, target_arch)
         .expect_final_package_dir_created(driver_name, &cwd, true)
         .expect_inx_file_exists(driver_name, &cwd, true)
-        .expect_rename_driver_binary_dll_to_sys(driver_name, &cwd)
-        .expect_copy_driver_binary_sys_to_package_folder(driver_name, &cwd, true)
+        .expect_copy_driver_binary_to_package_folder(driver_name, &cwd, true)
         .expect_copy_pdb_file_to_package_folder(driver_name, &cwd, true)
         .expect_copy_inx_file_to_package_folder(driver_name, &cwd, true, &cwd)
         .expect_stampinf(driver_name, &cwd, target_arch, None)
@@ -898,8 +893,7 @@ pub fn given_a_driver_project_when_certmgr_command_execution_fails_then_package_
         .expect_read_driver_binary(driver_name, &cwd, target_arch)
         .expect_final_package_dir_created(driver_name, &cwd, true)
         .expect_inx_file_exists(driver_name, &cwd, true)
-        .expect_rename_driver_binary_dll_to_sys(driver_name, &cwd)
-        .expect_copy_driver_binary_sys_to_package_folder(driver_name, &cwd, true)
+        .expect_copy_driver_binary_to_package_folder(driver_name, &cwd, true)
         .expect_copy_pdb_file_to_package_folder(driver_name, &cwd, true)
         .expect_copy_inx_file_to_package_folder(driver_name, &cwd, true, &cwd)
         .expect_stampinf(driver_name, &cwd, target_arch, None)
@@ -964,8 +958,7 @@ pub fn given_a_driver_project_when_makecert_command_execution_fails_then_package
         .expect_read_driver_binary(driver_name, &cwd, target_arch)
         .expect_final_package_dir_created(driver_name, &cwd, true)
         .expect_inx_file_exists(driver_name, &cwd, true)
-        .expect_rename_driver_binary_dll_to_sys(driver_name, &cwd)
-        .expect_copy_driver_binary_sys_to_package_folder(driver_name, &cwd, true)
+        .expect_copy_driver_binary_to_package_folder(driver_name, &cwd, true)
         .expect_copy_pdb_file_to_package_folder(driver_name, &cwd, true)
         .expect_copy_inx_file_to_package_folder(driver_name, &cwd, true, &cwd)
         .expect_stampinf(driver_name, &cwd, target_arch, None)
@@ -1031,8 +1024,7 @@ pub fn given_a_driver_project_when_signtool_command_execution_fails_then_package
         .expect_read_driver_binary(driver_name, &cwd, target_arch)
         .expect_final_package_dir_created(driver_name, &cwd, true)
         .expect_inx_file_exists(driver_name, &cwd, true)
-        .expect_rename_driver_binary_dll_to_sys(driver_name, &cwd)
-        .expect_copy_driver_binary_sys_to_package_folder(driver_name, &cwd, true)
+        .expect_copy_driver_binary_to_package_folder(driver_name, &cwd, true)
         .expect_copy_pdb_file_to_package_folder(driver_name, &cwd, true)
         .expect_copy_inx_file_to_package_folder(driver_name, &cwd, true, &cwd)
         .expect_stampinf(driver_name, &cwd, target_arch, None)
@@ -1100,8 +1092,7 @@ pub fn given_a_driver_project_when_infverif_command_execution_fails_then_package
         .expect_read_driver_binary(driver_name, &cwd, target_arch)
         .expect_final_package_dir_created(driver_name, &cwd, true)
         .expect_inx_file_exists(driver_name, &cwd, true)
-        .expect_rename_driver_binary_dll_to_sys(driver_name, &cwd)
-        .expect_copy_driver_binary_sys_to_package_folder(driver_name, &cwd, true)
+        .expect_copy_driver_binary_to_package_folder(driver_name, &cwd, true)
         .expect_copy_pdb_file_to_package_folder(driver_name, &cwd, true)
         .expect_copy_inx_file_to_package_folder(driver_name, &cwd, true, &cwd)
         .expect_stampinf(driver_name, &cwd, target_arch, None)
@@ -1616,8 +1607,7 @@ pub fn given_a_workspace_with_multiple_driver_and_non_driver_projects_when_cwd_i
         .expect_read_driver_binary(driver_name_1, &workspace_root_dir, target_arch)
         .expect_final_package_dir_created(driver_name_1, &workspace_root_dir, true)
         .expect_inx_file_exists(driver_name_1, &cwd, true)
-        .expect_rename_driver_binary_dll_to_sys(driver_name_1, &workspace_root_dir)
-        .expect_copy_driver_binary_sys_to_package_folder(driver_name_1, &workspace_root_dir, true)
+        .expect_copy_driver_binary_to_package_folder(driver_name_1, &workspace_root_dir, true)
         .expect_copy_pdb_file_to_package_folder(driver_name_1, &workspace_root_dir, true)
         .expect_copy_inx_file_to_package_folder(driver_name_1, &cwd, true, &workspace_root_dir)
         .expect_stampinf(driver_name_1, &workspace_root_dir, target_arch, None)
@@ -2414,8 +2404,7 @@ pub fn given_a_workspace_when_a_driver_fails_to_package_then_remaining_drivers_a
         .expect_read_driver_binary(driver_name_1, &cwd, target_arch)
         .expect_final_package_dir_created(driver_name_1, &cwd, false)
         .expect_inx_file_exists(driver_name_1, &cwd.join(driver_name_1), true)
-        .expect_rename_driver_binary_dll_to_sys(driver_name_1, &cwd)
-        .expect_copy_driver_binary_sys_to_package_folder(driver_name_1, &cwd, true)
+        .expect_copy_driver_binary_to_package_folder(driver_name_1, &cwd, true)
         .expect_copy_pdb_file_to_package_folder(driver_name_1, &cwd, true)
         .expect_copy_inx_file_to_package_folder(driver_name_1, &cwd.join(driver_name_1), true, &cwd)
         .expect_stampinf(
@@ -3104,8 +3093,7 @@ impl TestBuildAction {
             .expect_read_driver_binary(driver_name, &cwd, target_arch)
             .expect_final_package_dir_created(driver_name, &cwd, false)
             .expect_inx_file_exists(driver_name, &cwd, true)
-            .expect_rename_driver_binary_dll_to_sys(driver_name, &cwd)
-            .expect_copy_driver_binary_sys_to_package_folder(driver_name, &cwd, true)
+            .expect_copy_driver_binary_to_package_folder(driver_name, &cwd, true)
             .expect_copy_pdb_file_to_package_folder(driver_name, &cwd, true)
             .expect_copy_inx_file_to_package_folder(driver_name, &cwd, true, &cwd)
             .expect_stampinf(driver_name, &cwd, target_arch, None)
@@ -3136,8 +3124,7 @@ impl TestBuildAction {
         self.expect_read_driver_binary(driver_name, &cwd, target_arch)
             .expect_final_package_dir_created(driver_name, &cwd, false)
             .expect_inx_file_exists(driver_name, &cwd, true)
-            .expect_rename_driver_binary_dll_to_sys(driver_name, &cwd)
-            .expect_copy_driver_binary_sys_to_package_folder(driver_name, &cwd, true)
+            .expect_copy_driver_binary_to_package_folder(driver_name, &cwd, true)
             .expect_copy_pdb_file_to_package_folder(driver_name, &cwd, true)
             .expect_copy_inx_file_to_package_folder(driver_name, &cwd, true, &cwd)
             .expect_stampinf(driver_name, &cwd, target_arch, None)
@@ -3173,8 +3160,7 @@ impl TestBuildAction {
             .expect_read_driver_binary(driver_name, cwd, target_arch)
             .expect_final_package_dir_created(driver_name, cwd, false)
             .expect_inx_file_exists(driver_name, &cwd.join(driver_name), true)
-            .expect_rename_driver_binary_dll_to_sys(driver_name, cwd)
-            .expect_copy_driver_binary_sys_to_package_folder(driver_name, cwd, true)
+            .expect_copy_driver_binary_to_package_folder(driver_name, cwd, true)
             .expect_copy_pdb_file_to_package_folder(driver_name, cwd, true)
             .expect_copy_inx_file_to_package_folder(driver_name, &cwd.join(driver_name), true, cwd)
             .expect_stampinf(driver_name, cwd, target_arch, None)
@@ -3357,29 +3343,7 @@ impl TestBuildAction {
         self
     }
 
-    fn expect_rename_driver_binary_dll_to_sys(
-        mut self,
-        driver_name: &str,
-        driver_dir: &Path,
-    ) -> Self {
-        let expected_driver_name_underscored = driver_name.replace('-', "_");
-        let expected_target_dir = self.setup_target_dir(driver_dir);
-        let expected_src_driver_dll_path =
-            expected_target_dir.join(format!("{expected_driver_name_underscored}.dll"));
-        let expected_src_driver_sys_path =
-            expected_target_dir.join(format!("{expected_driver_name_underscored}.sys"));
-        self.mock_fs_provider
-            .expect_rename()
-            .with(
-                eq(expected_src_driver_dll_path),
-                eq(expected_src_driver_sys_path),
-            )
-            .once()
-            .returning(|_, _| Ok(()));
-        self
-    }
-
-    fn expect_copy_driver_binary_sys_to_package_folder(
+    fn expect_copy_driver_binary_to_package_folder(
         mut self,
         driver_name: &str,
         driver_dir: &Path,
@@ -3391,11 +3355,10 @@ impl TestBuildAction {
             expected_target_dir.join(format!("{expected_driver_name_underscored}_package"));
         let mock_non_zero_bytes_copied_size = 1000u64;
 
-        let expected_src_driver_sys_path =
-            expected_target_dir.join(format!("{expected_driver_name_underscored}.sys"));
+        let expected_src_driver_binary_path =
+            expected_target_dir.join(format!("{expected_driver_name_underscored}.dll"));
         let expected_dest_driver_binary_path =
             expected_final_package_dir_path.join(format!("{expected_driver_name_underscored}.sys"));
-        let expected_src_driver_binary_path = expected_src_driver_sys_path;
         self.mock_fs_provider
             .expect_copy()
             .with(
