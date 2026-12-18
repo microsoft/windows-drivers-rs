@@ -105,7 +105,6 @@ pub struct PackageTask<'a> {
     src_inx_file_path: PathBuf,
     src_driver_binary_file_path: PathBuf,
     src_pdb_file_path: PathBuf,
-    src_cert_file_path: PathBuf,
 
     // destination paths
     dest_root_package_folder: PathBuf,
@@ -173,7 +172,6 @@ impl<'a> PackageTask<'a> {
             .target_dir
             .join(format!("{package_name}.{src_driver_binary_extension}"));
         let src_pdb_file_path = params.target_dir.join(format!("{package_name}.pdb"));
-        let src_cert_file_path = params.target_dir.join(format!("{WDR_LOCAL_TEST_CERT}.cer"));
 
         // destination paths
         let dest_driver_binary_extension = match params.driver_model {
@@ -206,7 +204,6 @@ impl<'a> PackageTask<'a> {
             src_inx_file_path,
             src_driver_binary_file_path,
             src_pdb_file_path,
-            src_cert_file_path,
             dest_root_package_folder,
             dest_inf_file_path,
             dest_driver_binary_path,
@@ -288,28 +285,12 @@ impl<'a> PackageTask<'a> {
             info!("Sign mode is 'off'; skipping signing");
             return Ok(());
         };
-        let sign_args = if let Some(args) = signtool_args {
-            args.clone()
+        if let Some(args) = signtool_args {
+            self.run_signtool_sign(&self.dest_driver_binary_path, args)?;
+            self.run_signtool_sign(&self.dest_cat_file_path, args)?;
         } else {
-            self.generate_certificate()?;
-            self.copy(&self.src_cert_file_path, &self.dest_cert_file_path)?;
-            // Default WDR test-cert switches.
-            [
-                "/v",
-                "/s",
-                WDR_TEST_CERT_STORE,
-                "/n",
-                WDR_LOCAL_TEST_CERT,
-                "/t",
-                DEFAULT_TIMESTAMP_URL,
-                "/fd",
-                "SHA256",
-            ]
-            .map(ToString::to_string)
-            .to_vec()
-        };
-        self.run_signtool_sign(&self.dest_driver_binary_path, &sign_args)?;
-        self.run_signtool_sign(&self.dest_cat_file_path, &sign_args)?;
+            self.sign_with_default_test_cert()?;
+        }
         if *verify_signature {
             info!("Verifying signatures for driver binary and cat file using signtool");
             self.run_signtool_verify(&self.dest_driver_binary_path)?;
@@ -436,39 +417,46 @@ impl<'a> PackageTask<'a> {
         Ok(())
     }
 
-    fn generate_certificate(&self) -> Result<(), PackageTaskError> {
-        debug!("Generating certificate");
-        if self.fs.exists(&self.src_cert_file_path) {
-            return Ok(());
-        }
-        if self.is_self_signed_certificate_in_store()? {
-            self.create_cert_file_from_store()?;
-        } else {
+    fn sign_with_default_test_cert(&self) -> Result<(), PackageTaskError> {
+        if !self.is_self_signed_certificate_in_store()? {
             // This mutex prevents multiple instances of this app from racing to
             // create a cert in the store. It is not a correctness problem. We
             // just don't want to litter the store with certs especially during
             // tests when there are lots of parallel runs
             let mutex_name = CString::new("WDRCertStoreMutex_bd345cf9330") // Unique enough
                 .expect("string is a valid C string");
-            let mutex = NamedMutex::acquire(&mutex_name)
+            let _mutex = NamedMutex::acquire(&mutex_name)
                 .map_err(|e| PackageTaskError::CertMutexError(e.code().0))?;
             debug!("Acquired cert store mutex");
 
             // Check again for an existing cert. Another instance might have
             // created it while we waited for the mutex
-            if self.is_self_signed_certificate_in_store()? {
-                drop(mutex);
-                self.create_cert_file_from_store()?;
-            } else {
+            if !self.is_self_signed_certificate_in_store()? {
                 self.create_self_signed_cert_in_store()?;
             }
         }
 
-        Ok(())
+        // Default WDR test-cert switches.
+        let sign_args = [
+            "/v",
+            "/s",
+            WDR_TEST_CERT_STORE,
+            "/n",
+            WDR_LOCAL_TEST_CERT,
+            "/t",
+            DEFAULT_TIMESTAMP_URL,
+            "/fd",
+            "SHA256",
+        ]
+        .map(ToString::to_string);
+
+        self.run_signtool_sign(&self.dest_driver_binary_path, &sign_args)?;
+        self.run_signtool_sign(&self.dest_cat_file_path, &sign_args)?;
+        self.export_cert_to_final_package()
     }
 
     fn is_self_signed_certificate_in_store(&self) -> Result<bool, PackageTaskError> {
-        debug!("Checking if self signed certificate exists in WDRTestCertStore store");
+        debug!("Checking for {WDR_LOCAL_TEST_CERT} in {WDR_TEST_CERT_STORE}");
         let args = ["-s", WDR_TEST_CERT_STORE];
 
         match self.command_exec.run("certmgr.exe", &args, None, None) {
@@ -482,8 +470,10 @@ impl<'a> PackageTask<'a> {
     }
 
     fn create_self_signed_cert_in_store(&self) -> Result<(), PackageTaskError> {
-        info!("Creating self signed certificate in WDRTestCertStore store using makecert");
-        let cert_path = self.src_cert_file_path.to_string_lossy();
+        info!(
+            "Creating self signed certificate {WDR_LOCAL_TEST_CERT} in {WDR_TEST_CERT_STORE} \
+             store using makecert"
+        );
         let args = [
             "-r",
             "-pe",
@@ -495,7 +485,6 @@ impl<'a> PackageTask<'a> {
             WDR_TEST_CERT_STORE, // FIXME: this should be a parameter
             "-n",
             &format!("CN={WDR_LOCAL_TEST_CERT}"), // FIXME: this should be a parameter
-            &cert_path,
         ];
         if let Err(e) = self.command_exec.run("makecert", &args, None, None) {
             return Err(PackageTaskError::CertGenerationInStoreCommand(e));
@@ -503,9 +492,9 @@ impl<'a> PackageTask<'a> {
         Ok(())
     }
 
-    fn create_cert_file_from_store(&self) -> Result<(), PackageTaskError> {
-        info!("Creating certificate file from WDRTestCertStore store using certmgr");
-        let cert_path = self.src_cert_file_path.to_string_lossy();
+    fn export_cert_to_final_package(&self) -> Result<(), PackageTaskError> {
+        info!("Exporting {WDR_LOCAL_TEST_CERT} from {WDR_TEST_CERT_STORE} using certmgr");
+        let cert_path = self.dest_cert_file_path.to_string_lossy();
         let args = [
             "-put",
             "-s",
@@ -757,10 +746,6 @@ mod tests {
             target_dir.join("test_package.dll")
         );
         assert_eq!(task.src_pdb_file_path, target_dir.join("test_package.pdb"));
-        assert_eq!(
-            task.src_cert_file_path,
-            target_dir.join("WDRLocalTestCert.cer")
-        );
         assert_eq!(task.dest_root_package_folder, dest_root);
         assert_eq!(task.dest_inf_file_path, dest_root.join("test_package.inf"));
         assert_eq!(
@@ -1458,6 +1443,138 @@ mod tests {
             let task = PackageTask::new(params, &wdk_build, &command_exec, &fs);
 
             assert!(task.sign_and_verify().is_err());
+        }
+
+        #[test]
+        fn sign_and_verify_exports_cert_directly_to_package_after_signing() {
+            let arch = CpuArchitecture::Amd64;
+            let mut seq = mockall::Sequence::new();
+            let mut command_exec = CommandExec::default();
+
+            command_exec
+                .expect_run()
+                .withf(|command, args, _env, _cwd| {
+                    command.as_ref() == Path::new("certmgr.exe")
+                        && args == ["-s", WDR_TEST_CERT_STORE]
+                })
+                .once()
+                .in_sequence(&mut seq)
+                .returning(|_, _, _, _| {
+                    Ok(Output {
+                        status: ExitStatus::default(),
+                        stdout: b"Subject: CN=WDRLocalTestCert".to_vec(),
+                        stderr: vec![],
+                    })
+                });
+
+            for file_name in ["driver.sys", "driver.cat"] {
+                command_exec
+                    .expect_run_with_redaction()
+                    .withf(move |command, args, _redaction_indices, _env, _cwd| {
+                        command.as_ref() == Path::new("signtool")
+                            && args.first() == Some(&"sign")
+                            && args
+                                .last()
+                                .is_some_and(|p| Path::new(p).ends_with(file_name))
+                    })
+                    .once()
+                    .in_sequence(&mut seq)
+                    .returning(|_, _, _, _, _| {
+                        Ok(Output {
+                            status: ExitStatus::default(),
+                            stdout: vec![],
+                            stderr: vec![],
+                        })
+                    });
+            }
+
+            let expected_cert_dest = Path::new("C:/abs/target")
+                .join("driver_package")
+                .join("WDRLocalTestCert.cer");
+            command_exec
+                .expect_run()
+                .withf(move |command, args, _env, _cwd| {
+                    command.as_ref() == Path::new("certmgr.exe")
+                        && args
+                            == [
+                                "-put",
+                                "-s",
+                                WDR_TEST_CERT_STORE,
+                                "-c",
+                                "-n",
+                                WDR_LOCAL_TEST_CERT,
+                                expected_cert_dest.to_string_lossy().as_ref(),
+                            ]
+                })
+                .once()
+                .in_sequence(&mut seq)
+                .returning(|_, _, _, _| {
+                    Ok(Output {
+                        status: ExitStatus::default(),
+                        stdout: vec![],
+                        stderr: vec![],
+                    })
+                });
+
+            let wdk_build = WdkBuild::default();
+            let fs = Fs::default();
+            let mut task = create_package_task(&wdk_build, &command_exec, &fs, &arch);
+            task.sign_mode = SignMode::Test {
+                verify_signature: false,
+                signtool_args: None,
+            };
+
+            task.sign_and_verify()
+                .expect("signing and certificate export should succeed");
+        }
+
+        #[test]
+        fn sign_and_verify_does_not_export_cert_when_signing_fails() {
+            let arch = CpuArchitecture::Amd64;
+            let mut command_exec = CommandExec::default();
+
+            command_exec
+                .expect_run()
+                .withf(|command, args, _env, _cwd| {
+                    command.as_ref() == Path::new("certmgr.exe")
+                        && args == ["-s", WDR_TEST_CERT_STORE]
+                })
+                .once()
+                .returning(|_, _, _, _| {
+                    Ok(Output {
+                        status: ExitStatus::default(),
+                        stdout: b"Subject: CN=WDRLocalTestCert".to_vec(),
+                        stderr: vec![],
+                    })
+                });
+
+            command_exec
+                .expect_run_with_redaction()
+                .withf(|command, args, _redaction_indices, _env, _cwd| {
+                    command.as_ref() == Path::new("signtool") && args.first() == Some(&"sign")
+                })
+                .once()
+                .returning(|_, _, _, _, _| {
+                    Err(crate::providers::error::CommandError::CommandFailed {
+                        command: "signtool".to_string(),
+                        args: vec![],
+                        stdout: String::new(),
+                    })
+                });
+
+            // `certmgr.exe -put` must not be called when signing fails.
+            let wdk_build = WdkBuild::default();
+            let fs = Fs::default();
+            let mut task = create_package_task(&wdk_build, &command_exec, &fs, &arch);
+            task.sign_mode = SignMode::Test {
+                verify_signature: false,
+                signtool_args: None,
+            };
+
+            assert!(matches!(
+                task.sign_and_verify(),
+                Err(PackageTaskError::SigntoolSignCommand { .. })
+            ));
         }
     }
 

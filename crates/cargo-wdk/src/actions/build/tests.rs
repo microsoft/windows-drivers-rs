@@ -541,12 +541,10 @@ pub fn given_a_driver_project_when_self_signed_exists_then_it_should_skip_callin
         .expect_copy_inx_file_to_package_folder(driver_name, &cwd, true, &cwd)
         .expect_stampinf(driver_name, &cwd, target_arch, None)
         .expect_inf2cat(driver_name, &cwd, target_arch, None)
-        .expect_self_signed_cert_file_exists(&cwd, false)
         .expect_certmgr_exists_check(Some(expected_certmgr_output))
-        .expect_certmgr_create_cert_from_store(&cwd, Some(expected_create_cert_output))
-        .expect_copy_self_signed_cert_file_to_package_folder(driver_name, &cwd, true)
         .expect_signtool_sign_driver_binary_sys_file(driver_name, &cwd, None)
         .expect_signtool_sign_cat_file(driver_name, &cwd, None)
+        .expect_certmgr_export_cert_from_store(driver_name, &cwd, Some(expected_create_cert_output))
         .expect_infverif(driver_name, &cwd, None, None)
         .expect_signtool_verify_driver_binary_sys_file(driver_name, &cwd, None)
         .expect_signtool_verify_cat_file(driver_name, &cwd, None);
@@ -600,12 +598,11 @@ pub fn given_a_driver_project_when_package_dir_exists_then_it_is_removed_and_rec
         .expect_copy_inx_file_to_package_folder(driver_name, &cwd, true, &cwd)
         .expect_stampinf(driver_name, &cwd, target_arch, None)
         .expect_inf2cat(driver_name, &cwd, target_arch, None)
-        .expect_self_signed_cert_file_exists(&cwd, false)
         .expect_certmgr_exists_check(Some(expected_certmgr_output))
-        .expect_makecert(&cwd, None)
-        .expect_copy_self_signed_cert_file_to_package_folder(driver_name, &cwd, true)
+        .expect_makecert(None)
         .expect_signtool_sign_driver_binary_sys_file(driver_name, &cwd, None)
         .expect_signtool_sign_cat_file(driver_name, &cwd, None)
+        .expect_certmgr_export_cert_from_store(driver_name, &cwd, None)
         .expect_infverif(driver_name, &cwd, None, None);
 
     assert_build_action_run_with_env_is_success(
@@ -899,7 +896,6 @@ pub fn given_a_driver_project_when_certmgr_command_execution_fails_then_package_
         .expect_stampinf(driver_name, &cwd, target_arch, None)
         .expect_inf2cat(driver_name, &cwd, target_arch, None)
         .expect_infverif(driver_name, &cwd, None, None)
-        .expect_self_signed_cert_file_exists(&cwd, false)
         .expect_certmgr_exists_check(Some(expected_output));
 
     let build_action = initialize_build_action(
@@ -964,9 +960,8 @@ pub fn given_a_driver_project_when_makecert_command_execution_fails_then_package
         .expect_stampinf(driver_name, &cwd, target_arch, None)
         .expect_inf2cat(driver_name, &cwd, target_arch, None)
         .expect_infverif(driver_name, &cwd, None, None)
-        .expect_self_signed_cert_file_exists(&cwd, false)
         .expect_certmgr_exists_check(None)
-        .expect_makecert(&cwd, Some(expected_output));
+        .expect_makecert(Some(expected_output));
 
     let build_action = initialize_build_action(
         &cwd,
@@ -1030,10 +1025,8 @@ pub fn given_a_driver_project_when_signtool_command_execution_fails_then_package
         .expect_stampinf(driver_name, &cwd, target_arch, None)
         .expect_inf2cat(driver_name, &cwd, target_arch, None)
         .expect_infverif(driver_name, &cwd, None, None)
-        .expect_self_signed_cert_file_exists(&cwd, false)
         .expect_certmgr_exists_check(None)
-        .expect_makecert(&cwd, None)
-        .expect_copy_self_signed_cert_file_to_package_folder(driver_name, &cwd, true)
+        .expect_makecert(None)
         .expect_signtool_sign_driver_binary_sys_file(driver_name, &cwd, Some(expected_output));
 
     let build_action = initialize_build_action(
@@ -1612,16 +1605,11 @@ pub fn given_a_workspace_with_multiple_driver_and_non_driver_projects_when_cwd_i
         .expect_copy_inx_file_to_package_folder(driver_name_1, &cwd, true, &workspace_root_dir)
         .expect_stampinf(driver_name_1, &workspace_root_dir, target_arch, None)
         .expect_inf2cat(driver_name_1, &workspace_root_dir, target_arch, None)
-        .expect_self_signed_cert_file_exists(&workspace_root_dir, false)
         .expect_certmgr_exists_check(Some(expected_certmgr_output))
-        .expect_makecert(&workspace_root_dir, None)
-        .expect_copy_self_signed_cert_file_to_package_folder(
-            driver_name_1,
-            &workspace_root_dir,
-            true,
-        )
+        .expect_makecert(None)
         .expect_signtool_sign_driver_binary_sys_file(driver_name_1, &workspace_root_dir, None)
         .expect_signtool_sign_cat_file(driver_name_1, &workspace_root_dir, None)
+        .expect_certmgr_export_cert_from_store(driver_name_1, &workspace_root_dir, None)
         .expect_signtool_verify_driver_binary_sys_file(driver_name_1, &workspace_root_dir, None)
         .expect_signtool_verify_cat_file(driver_name_1, &workspace_root_dir, None)
         .expect_infverif(driver_name_1, &workspace_root_dir, None, None);
@@ -3098,12 +3086,11 @@ impl TestBuildAction {
             .expect_copy_inx_file_to_package_folder(driver_name, &cwd, true, &cwd)
             .expect_stampinf(driver_name, &cwd, target_arch, None)
             .expect_inf2cat(driver_name, &cwd, target_arch, None)
-            .expect_self_signed_cert_file_exists(&cwd, false)
             .expect_certmgr_exists_check(Some(expected_certmgr_output))
-            .expect_makecert(&cwd, None)
-            .expect_copy_self_signed_cert_file_to_package_folder(driver_name, &cwd, true)
+            .expect_makecert(None)
             .expect_signtool_sign_driver_binary_sys_file(driver_name, &cwd, None)
-            .expect_signtool_sign_cat_file(driver_name, &cwd, None);
+            .expect_signtool_sign_cat_file(driver_name, &cwd, None)
+            .expect_certmgr_export_cert_from_store(driver_name, &cwd, None);
         if !verify_signature {
             return expectations;
         }
@@ -3165,12 +3152,11 @@ impl TestBuildAction {
             .expect_copy_inx_file_to_package_folder(driver_name, &cwd.join(driver_name), true, cwd)
             .expect_stampinf(driver_name, cwd, target_arch, None)
             .expect_inf2cat(driver_name, cwd, target_arch, None)
-            .expect_self_signed_cert_file_exists(cwd, false)
             .expect_certmgr_exists_check(Some(expected_certmgr_output))
-            .expect_makecert(cwd, None)
-            .expect_copy_self_signed_cert_file_to_package_folder(driver_name, cwd, true)
+            .expect_makecert(None)
             .expect_signtool_sign_driver_binary_sys_file(driver_name, cwd, None)
             .expect_signtool_sign_cat_file(driver_name, cwd, None)
+            .expect_certmgr_export_cert_from_store(driver_name, cwd, None)
             .expect_infverif(driver_name, cwd, None, None);
         if !verify_signature {
             return expectations;
@@ -3184,17 +3170,6 @@ impl TestBuildAction {
         self.mock_fs_provider
             .expect_exists()
             .with(eq(root_dir.join("Cargo.toml")))
-            .once()
-            .returning(move |_| does_exist);
-        self
-    }
-
-    fn expect_self_signed_cert_file_exists(mut self, driver_dir: &Path, does_exist: bool) -> Self {
-        let expected_target_dir = self.setup_target_dir(driver_dir);
-        let expected_src_driver_cert_path = expected_target_dir.join("WDRLocalTestCert.cer");
-        self.mock_fs_provider
-            .expect_exists()
-            .with(eq(expected_src_driver_cert_path))
             .once()
             .returning(move |_| does_exist);
         self
@@ -3457,43 +3432,6 @@ impl TestBuildAction {
         self
     }
 
-    fn expect_copy_self_signed_cert_file_to_package_folder(
-        mut self,
-        driver_name: &str,
-        driver_dir: &Path,
-        is_success: bool,
-    ) -> Self {
-        let expected_driver_name_underscored = driver_name.replace('-', "_");
-        let expected_target_dir = self.setup_target_dir(driver_dir);
-        let expected_final_package_dir_path =
-            expected_target_dir.join(format!("{expected_driver_name_underscored}_package"));
-        let mock_non_zero_bytes_copied_size = 1000u64;
-
-        // copy self signed certificate to package directory
-        let expected_src_cert_file_path = expected_target_dir.join("WDRLocalTestCert.cer");
-        let expected_dest_driver_cert_path =
-            expected_final_package_dir_path.join("WDRLocalTestCert.cer");
-        self.mock_fs_provider
-            .expect_copy()
-            .with(
-                eq(expected_src_cert_file_path.clone()),
-                eq(expected_dest_driver_cert_path.clone()),
-            )
-            .once()
-            .returning(move |_, _| {
-                if is_success {
-                    Ok(mock_non_zero_bytes_copied_size)
-                } else {
-                    Err(FileError::CopyError(
-                        expected_src_cert_file_path.clone(),
-                        expected_dest_driver_cert_path.clone(),
-                        std::io::Error::new(std::io::ErrorKind::UnexpectedEof, "copy error"),
-                    ))
-                }
-            });
-        self
-    }
-
     fn expect_stampinf(
         mut self,
         driver_name: &str,
@@ -3674,14 +3612,18 @@ impl TestBuildAction {
         self
     }
 
-    fn expect_certmgr_create_cert_from_store(
+    fn expect_certmgr_export_cert_from_store(
         mut self,
+        driver_name: &str,
         driver_dir: &Path,
         override_output: Option<Output>,
     ) -> Self {
-        // create cert from store using certmgr
+        // export cert from store directly to package folder using certmgr
+        let expected_driver_name_underscored = driver_name.replace('-', "_");
         let expected_target_dir = self.setup_target_dir(driver_dir);
-        let expected_self_signed_cert_file_path = expected_target_dir.join("WDRLocalTestCert.cer");
+        let expected_self_signed_cert_file_path = expected_target_dir
+            .join(format!("{expected_driver_name_underscored}_package"))
+            .join("WDRLocalTestCert.cer");
 
         let expected_certmgr_command: &'static str = "certmgr.exe";
         let expected_certmgr_args: Vec<String> = vec![
@@ -3726,11 +3668,9 @@ impl TestBuildAction {
         self
     }
 
-    fn expect_makecert(mut self, driver_dir: &Path, override_output: Option<Output>) -> Self {
-        // create self signed certificate using makecert
-        let expected_target_dir = self.setup_target_dir(driver_dir);
+    fn expect_makecert(mut self, override_output: Option<Output>) -> Self {
+        // create self signed certificate in store using makecert
         let expected_makecert_command: &'static str = "makecert";
-        let expected_src_driver_cert_path = expected_target_dir.join("WDRLocalTestCert.cer");
         let expected_makecert_args: Vec<String> = vec![
             "-r".to_string(),
             "-pe".to_string(),
@@ -3742,7 +3682,6 @@ impl TestBuildAction {
             "WDRTestCertStore".to_string(),
             "-n".to_string(),
             "CN=WDRLocalTestCert".to_string(),
-            expected_src_driver_cert_path.to_string_lossy().to_string(),
         ];
 
         self.mock_run_command
