@@ -315,7 +315,7 @@ impl<'a> PackageTask<'a> {
                 "/fd",
                 "SHA256",
             ]
-            .map(StringArg::plain)
+            .map(|s| StringArg::Plain(s.to_string()))
             .to_vec()
         };
         self.run_signtool_sign(&self.dest_driver_binary_path, &sign_args)?;
@@ -384,20 +384,12 @@ impl<'a> PackageTask<'a> {
         let cat_file_path = format!("{}.cat", self.package_name);
         let dest_inf_file_path = self.dest_inf_file_path.to_string_lossy();
         let arch = self.arch.to_string();
-        let mut args: Vec<StringArg> = vec![
-            StringArg::plain("-f"),
-            StringArg::plain(dest_inf_file_path.as_ref()),
-        ];
+        let mut default_args: Vec<&str> = vec!["-f", &dest_inf_file_path];
 
         if !self.stampinf_args_contains("d") {
-            args.extend([StringArg::plain("-d"), StringArg::plain("*")]);
+            default_args.extend(["-d", "*"]);
         }
-        args.extend([
-            StringArg::plain("-a"),
-            StringArg::plain(arch),
-            StringArg::plain("-c"),
-            StringArg::plain(cat_file_path),
-        ]);
+        default_args.extend(["-a", &arch, "-c", &cat_file_path]);
         if self.stampinf_args_contains("v") {
             debug!("Using -v from --stampinf-args to set DriverVer");
         } else {
@@ -413,19 +405,20 @@ impl<'a> PackageTask<'a> {
                     );
                 }
                 _ => {
-                    args.extend([StringArg::plain("-v"), StringArg::plain("*")]);
+                    default_args.extend(["-v", "*"]);
                 }
             }
         }
 
-        args.extend(wdf_version_flags.into_iter().map(StringArg::Plain));
+        default_args.extend(wdf_version_flags.iter().map(String::as_str));
+        let mut args: Vec<StringArg> = default_args
+            .into_iter()
+            .map(|s| StringArg::Plain(s.to_string()))
+            .collect();
         if let Some(stampinf_args) = &self.stampinf_args {
             args.extend_from_slice(stampinf_args);
         }
-        if let Err(e) = self
-            .command_exec
-            .run_with_args("stampinf", &args, None, None)
-        {
+        if let Err(e) = self.command_exec.run("stampinf", &args, None, None) {
             return Err(PackageTaskError::StampinfCommand(e));
         }
         Ok(())
@@ -433,7 +426,7 @@ impl<'a> PackageTask<'a> {
 
     fn stampinf_args_contains(&self, arg_name: &str) -> bool {
         self.stampinf_args.iter().flatten().any(|arg| {
-            arg.as_log_str()
+            arg.as_str()
                 .strip_prefix(['-', '/'])
                 .is_some_and(|arg| arg.eq_ignore_ascii_case(arg_name))
         })
@@ -454,14 +447,11 @@ impl<'a> PackageTask<'a> {
         } else {
             args.extend([
                 StringArg::Plain(format!("/os:{}", self.os_mapping)),
-                StringArg::plain("/uselocaltime"),
+                StringArg::Plain("/uselocaltime".to_string()),
             ]);
         }
 
-        if let Err(e) = self
-            .command_exec
-            .run_with_args("inf2cat", &args, None, None)
-        {
+        if let Err(e) = self.command_exec.run("inf2cat", &args, None, None) {
             return Err(PackageTaskError::Inf2CatCommand(e));
         }
 
@@ -501,7 +491,7 @@ impl<'a> PackageTask<'a> {
 
     fn is_self_signed_certificate_in_store(&self) -> Result<bool, PackageTaskError> {
         debug!("Checking if self signed certificate exists in WDRTestCertStore store");
-        let args = ["-s", WDR_TEST_CERT_STORE];
+        let args = ["-s", WDR_TEST_CERT_STORE].map(|arg| StringArg::Plain(arg.to_string()));
 
         match self.command_exec.run("certmgr.exe", &args, None, None) {
             Ok(output) if output.status.success() => String::from_utf8(output.stdout).map_or_else(
@@ -528,7 +518,8 @@ impl<'a> PackageTask<'a> {
             "-n",
             &format!("CN={WDR_LOCAL_TEST_CERT}"), // FIXME: this should be a parameter
             &cert_path,
-        ];
+        ]
+        .map(|arg| StringArg::Plain(arg.to_string()));
         if let Err(e) = self.command_exec.run("makecert", &args, None, None) {
             return Err(PackageTaskError::CertGenerationInStoreCommand(e));
         }
@@ -546,7 +537,8 @@ impl<'a> PackageTask<'a> {
             "-n",
             WDR_LOCAL_TEST_CERT,
             &cert_path,
-        ];
+        ]
+        .map(|arg| StringArg::Plain(arg.to_string()));
         if let Err(e) = self.command_exec.run("certmgr.exe", &args, None, None) {
             return Err(PackageTaskError::CreateCertFileFromStoreCommand(e));
         }
@@ -579,15 +571,12 @@ impl<'a> PackageTask<'a> {
         let file_path_buf = file_path.to_path_buf();
         let file_path = file_path.to_string_lossy().into_owned();
 
-        let mut args: Vec<StringArg> = vec![StringArg::plain("sign")];
+        let mut args: Vec<StringArg> = vec![StringArg::Plain("sign".to_string())];
         args.extend_from_slice(signtool_args);
         // File operand (must be last).
-        args.push(StringArg::plain(file_path));
+        args.push(StringArg::Plain(file_path));
 
-        if let Err(e) = self
-            .command_exec
-            .run_with_args("signtool", &args, None, None)
-        {
+        if let Err(e) = self.command_exec.run("signtool", &args, None, None) {
             return Err(PackageTaskError::SigntoolSignCommand {
                 file: file_path_buf,
                 source: e,
@@ -605,7 +594,8 @@ impl<'a> PackageTask<'a> {
                 .to_string_lossy()
         );
         let driver_binary_file_path = file_path.to_string_lossy();
-        let args = ["verify", "/v", "/pa", &driver_binary_file_path];
+        let args = ["verify", "/v", "/pa", &driver_binary_file_path]
+            .map(|arg| StringArg::Plain(arg.to_string()));
         // TODO: Differentiate between command exec failure and signature
         // verification failure
         if let Err(e) = self.command_exec.run("signtool", &args, None, None) {
@@ -639,21 +629,21 @@ impl<'a> PackageTask<'a> {
 
         let mode_flag = self.target_platform.as_infverif_flag();
 
-        let mut args = vec![StringArg::plain("/v"), StringArg::plain(mode_flag)];
+        let mut args = vec![
+            StringArg::Plain("/v".to_string()),
+            StringArg::Plain(mode_flag.to_string()),
+        ];
         let inf_path = self.dest_inf_file_path.to_string_lossy();
 
         if self.sample_class {
-            args.push(StringArg::plain(additional_args));
+            args.push(StringArg::Plain(additional_args.to_string()));
         }
         if let Some(infverif_args) = &self.infverif_args {
             args.extend_from_slice(infverif_args);
         }
-        args.push(StringArg::plain(inf_path.as_ref()));
+        args.push(StringArg::Plain(inf_path.into_owned()));
 
-        if let Err(e) = self
-            .command_exec
-            .run_with_args("infverif", &args, None, None)
-        {
+        if let Err(e) = self.command_exec.run("infverif", &args, None, None) {
             return Err(PackageTaskError::InfVerificationCommand(e));
         }
 
@@ -902,17 +892,21 @@ mod tests {
                     let mut command_exec = CommandExec::default();
 
                     command_exec
-                        .expect_run_with_args()
+                        .expect_run()
                         .withf(move |cmd: &dyn AsRef<Path>, args: &[StringArg], _, _| {
                             if cmd.as_ref() != Path::new("stampinf") {
                                 return false;
                             }
-                            let has_v = args.contains(&StringArg::plain("-v"));
+                            let has_v = args.contains(&StringArg::Plain("-v".to_string()));
                             if expect_skip_v {
                                 !has_v
                             } else {
-                                args.windows(2)
-                                    .any(|w| w == [StringArg::plain("-v"), StringArg::plain("*")])
+                                args.windows(2).any(|w| {
+                                    w == [
+                                        StringArg::Plain("-v".to_string()),
+                                        StringArg::Plain("*".to_string()),
+                                    ]
+                                })
                             }
                         })
                         .once()
@@ -953,7 +947,7 @@ mod tests {
                 stampinf_args
                     .iter()
                     .copied()
-                    .map(StringArg::plain)
+                    .map(|s| StringArg::Plain(s.to_string()))
                     .collect(),
             ),
             infverif_args: None,
@@ -963,19 +957,24 @@ mod tests {
         let wdk_build = WdkBuild::default();
         let fs = Fs::default();
         let mut command_exec = CommandExec::default();
-        let expected_inf_file_path = StringArg::plain(
+        let expected_inf_file_path = StringArg::Plain(
             target_dir
                 .join("driver_package")
                 .join("driver.inf")
-                .to_string_lossy(),
+                .to_string_lossy()
+                .into_owned(),
         );
-        let expected: Vec<StringArg> = expected.iter().copied().map(StringArg::plain).collect();
+        let expected: Vec<StringArg> = expected
+            .iter()
+            .copied()
+            .map(|s| StringArg::Plain(s.to_string()))
+            .collect();
         command_exec
-            .expect_run_with_args()
+            .expect_run()
             .withf(move |cmd: &dyn AsRef<Path>, args: &[StringArg], _, _| {
                 cmd.as_ref() == Path::new("stampinf")
                     && args.len() >= 2
-                    && args[0] == StringArg::plain("-f")
+                    && args[0] == StringArg::Plain("-f".to_string())
                     && args[1] == expected_inf_file_path
                     && args[2..] == expected[..]
             })
@@ -1095,12 +1094,12 @@ mod tests {
         let fs = Fs::default();
         let mut command_exec = CommandExec::default();
         command_exec
-            .expect_run_with_args()
+            .expect_run()
             .withf(move |cmd: &dyn AsRef<Path>, args: &[StringArg], _, _| {
                 cmd.as_ref() == Path::new("inf2cat")
-                    && args[0].as_log_str().starts_with("/driver:")
-                    && args.contains(&StringArg::plain("/os:10_x64"))
-                    && args.contains(&StringArg::plain("/uselocaltime"))
+                    && args[0].as_str().starts_with("/driver:")
+                    && args.contains(&StringArg::Plain("/os:10_x64".to_string()))
+                    && args.contains(&StringArg::Plain("/uselocaltime".to_string()))
             })
             .once()
             .return_once(|_, _, _, _| {
@@ -1142,11 +1141,11 @@ mod tests {
         let fs = Fs::default();
         let mut command_exec = CommandExec::default();
         command_exec
-            .expect_run_with_args()
+            .expect_run()
             .withf(move |cmd: &dyn AsRef<Path>, args: &[StringArg], _, _| {
                 cmd.as_ref() == Path::new("inf2cat")
                     && args.len() == 1
-                    && args[0].as_log_str().starts_with("/driver:")
+                    && args[0].as_str().starts_with("/driver:")
             })
             .once()
             .return_once(|_, _, _, _| {
@@ -1179,8 +1178,8 @@ mod tests {
                 signtool_args: None,
             },
             inf2cat_args: Some(vec![
-                StringArg::plain("/os:10_x64,10_CO_X64"),
-                StringArg::plain("/verbose"),
+                StringArg::Plain("/os:10_x64,10_CO_X64".to_string()),
+                StringArg::Plain("/verbose".to_string()),
             ]),
             stampinf_args: None,
             infverif_args: None,
@@ -1191,14 +1190,14 @@ mod tests {
         let fs = Fs::default();
         let mut command_exec = CommandExec::default();
         command_exec
-            .expect_run_with_args()
+            .expect_run()
             .withf(move |cmd: &dyn AsRef<Path>, args: &[StringArg], _, _| {
                 cmd.as_ref() == Path::new("inf2cat")
-                    && args[0].as_log_str().starts_with("/driver:")
-                    && args.contains(&StringArg::plain("/os:10_x64,10_CO_X64"))
-                    && args.contains(&StringArg::plain("/verbose"))
-                    && !args.contains(&StringArg::plain("/uselocaltime"))
-                    && !args.contains(&StringArg::plain("/os:10_x64"))
+                    && args[0].as_str().starts_with("/driver:")
+                    && args.contains(&StringArg::Plain("/os:10_x64,10_CO_X64".to_string()))
+                    && args.contains(&StringArg::Plain("/verbose".to_string()))
+                    && !args.contains(&StringArg::Plain("/uselocaltime".to_string()))
+                    && !args.contains(&StringArg::Plain("/os:10_x64".to_string()))
             })
             .once()
             .return_once(|_, _, _, _| {
@@ -1222,6 +1221,7 @@ mod tests {
 
     mod signtool {
         use super::*;
+        use crate::args::SensitiveString;
 
         // Builds a minimal `PackageTask` suitable for exercising
         // `run_signtool_sign` in isolation. The signing method does not
@@ -1254,7 +1254,7 @@ mod tests {
         fn expect_signtool_args(expected: Vec<StringArg>) -> CommandExec {
             let mut command_exec = CommandExec::default();
             command_exec
-                .expect_run_with_args()
+                .expect_run()
                 .withf(move |command, args, _env, _cwd| {
                     command.as_ref() == Path::new("signtool") && args == expected.as_slice()
                 })
@@ -1273,26 +1273,26 @@ mod tests {
         fn sign_with_custom_args_forwards_them_verbatim() {
             let arch = CpuArchitecture::Amd64;
             let command_exec = expect_signtool_args(vec![
-                StringArg::plain("sign"),
-                StringArg::plain("/fd"),
-                StringArg::plain("SHA384"),
-                StringArg::plain("/f"),
-                StringArg::plain("C:/certs/my.pfx"),
-                StringArg::plain("/p"),
-                StringArg::sensitive("secret"),
-                StringArg::plain("C:/pkg/driver.sys"),
+                StringArg::Plain("sign".to_string()),
+                StringArg::Plain("/fd".to_string()),
+                StringArg::Plain("SHA384".to_string()),
+                StringArg::Plain("/f".to_string()),
+                StringArg::Plain("C:/certs/my.pfx".to_string()),
+                StringArg::Plain("/p".to_string()),
+                StringArg::Sensitive(SensitiveString::new("secret")),
+                StringArg::Plain("C:/pkg/driver.sys".to_string()),
             ]);
             let wdk_build = WdkBuild::default();
             let fs = Fs::default();
             let task = create_package_task(&wdk_build, &command_exec, &fs, &arch);
 
             let signtool_args = [
-                StringArg::plain("/fd"),
-                StringArg::plain("SHA384"),
-                StringArg::plain("/f"),
-                StringArg::plain("C:/certs/my.pfx"),
-                StringArg::plain("/p"),
-                StringArg::sensitive("secret"),
+                StringArg::Plain("/fd".to_string()),
+                StringArg::Plain("SHA384".to_string()),
+                StringArg::Plain("/f".to_string()),
+                StringArg::Plain("C:/certs/my.pfx".to_string()),
+                StringArg::Plain("/p".to_string()),
+                StringArg::Sensitive(SensitiveString::new("secret")),
             ];
             task.run_signtool_sign(Path::new("C:/pkg/driver.sys"), &signtool_args)
                 .expect("signing should succeed");
@@ -1304,11 +1304,11 @@ mod tests {
             let mut command_exec = CommandExec::default();
             for file_name in ["driver.sys", "driver.cat"] {
                 command_exec
-                    .expect_run_with_args()
+                    .expect_run()
                     .withf(move |command, args, _env, _cwd| {
                         command.as_ref() == Path::new("signtool")
                             && args.len() == 2
-                            && args[0] == StringArg::plain("sign")
+                            && args[0] == StringArg::Plain("sign".to_string())
                             && matches!(&args[1], StringArg::Plain(p) if Path::new(p).ends_with(file_name))
                     })
                     .once()
@@ -1338,10 +1338,10 @@ mod tests {
             let arch = CpuArchitecture::Amd64;
             let mut command_exec = CommandExec::default();
             command_exec
-                .expect_run_with_args()
+                .expect_run()
                 .withf(|command, args, _env, _cwd| {
                     command.as_ref() == Path::new("signtool")
-                        && args.first() == Some(&StringArg::plain("sign"))
+                        && args.first() == Some(&StringArg::Plain("sign".to_string()))
                 })
                 .once()
                 .returning(|_, _, _, _| {
@@ -1366,14 +1366,11 @@ mod tests {
                 sample_class: false,
                 sign_mode: SignMode::Test {
                     verify_signature: false,
-                    signtool_args: Some(vec![
-                        StringArg::plain("/s"),
-                        StringArg::plain("MyStore"),
-                        StringArg::plain("/n"),
-                        StringArg::plain("MyCert"),
-                        StringArg::plain("/fd"),
-                        StringArg::plain("SHA256"),
-                    ]),
+                    signtool_args: Some(
+                        ["/s", "MyStore", "/n", "MyCert", "/fd", "SHA256"]
+                            .map(|s| StringArg::Plain(s.to_string()))
+                            .to_vec(),
+                    ),
                 },
                 inf2cat_args: None,
                 stampinf_args: None,
@@ -1415,12 +1412,12 @@ mod tests {
 
         let mut command_exec = CommandExec::default();
         command_exec
-            .expect_run_with_args()
+            .expect_run()
             .withf(move |cmd: &dyn AsRef<Path>, args: &[StringArg], _, _| {
                 cmd.as_ref() == Path::new("infverif")
                     && args.len() >= 2
-                    && args[0] == StringArg::plain("/v")
-                    && args[1] == StringArg::plain(expected_mode_flag)
+                    && args[0] == StringArg::Plain("/v".to_string())
+                    && args[1] == StringArg::Plain(expected_mode_flag.to_string())
             })
             .once()
             .returning(|_, _, _, _| {
@@ -1485,11 +1482,11 @@ mod tests {
             sign_mode: SignMode::Off,
             inf2cat_args: None,
             stampinf_args: None,
-            infverif_args: Some(vec![
-                StringArg::plain("/rulever"),
-                StringArg::plain("10.0.22621"),
-                StringArg::plain("/info"),
-            ]),
+            infverif_args: Some(
+                ["/rulever", "10.0.22621", "/info"]
+                    .map(|s| StringArg::Plain(s.to_string()))
+                    .to_vec(),
+            ),
             target_platform: TargetPlatform::Universal,
         };
 
@@ -1500,17 +1497,18 @@ mod tests {
             .once()
             .returning(|| Ok(26101));
 
-        let expected_args_before_inf =
-            ["/v", "/u", "/samples", "/rulever", "10.0.22621", "/info"].map(StringArg::plain);
-        let expected_inf_path = StringArg::plain(
+        let expected_args_before_inf = ["/v", "/u", "/samples", "/rulever", "10.0.22621", "/info"]
+            .map(|s| StringArg::Plain(s.to_string()));
+        let expected_inf_path = StringArg::Plain(
             target_dir
                 .join("driver_package")
                 .join("driver.inf")
-                .to_string_lossy(),
+                .to_string_lossy()
+                .into_owned(),
         );
         let mut command_exec = CommandExec::default();
         command_exec
-            .expect_run_with_args()
+            .expect_run()
             .withf(move |cmd: &dyn AsRef<Path>, args: &[StringArg], _, _| {
                 cmd.as_ref() == Path::new("infverif")
                     && args[..args.len() - 1] == expected_args_before_inf

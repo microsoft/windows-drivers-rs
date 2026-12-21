@@ -1,17 +1,19 @@
 // Copyright (c) Microsoft Corporation
 // License: MIT OR Apache-2.0
+
 //! Types to represent plain and sensitive string arguments.
 
 use std::fmt;
 
-/// A string wrapper for sensitive values (such as passwords) whose `Debug`
-/// implementation prints [`Self::REDACTED`] instead of the inner value.
+/// A string wrapper for sensitive values (such as passwords) whose `Debug` and
+/// `Display` implementations print [`Self::REDACTED_STR`] instead of the inner
+/// value.
 #[derive(Clone, PartialEq, Eq)]
 pub struct SensitiveString(String);
 
 impl SensitiveString {
     /// Text printed in place of the inner value when formatting or logging.
-    pub const REDACTED: &str = "<hidden>";
+    pub const REDACTED_STR: &str = "<redacted>";
 
     /// Wraps a sensitive string value.
     pub fn new(value: impl Into<String>) -> Self {
@@ -20,19 +22,24 @@ impl SensitiveString {
 
     /// Returns the unredacted inner string.
     #[must_use]
-    pub fn extract_string(&self) -> &str {
+    pub fn unredacted(&self) -> &str {
         &self.0
     }
 }
 
 impl fmt::Debug for SensitiveString {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        fmt::Debug::fmt(Self::REDACTED, f)
+        fmt::Debug::fmt(Self::REDACTED_STR, f)
     }
 }
 
-/// Type representing a single string argument that can be either plain text or
-/// sensitive.
+impl fmt::Display for SensitiveString {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(Self::REDACTED_STR)
+    }
+}
+
+/// String argument that can be either plain text or sensitive
 #[derive(Clone, PartialEq, Eq)]
 pub enum StringArg {
     /// A regular argument that can be logged verbatim.
@@ -42,31 +49,26 @@ pub enum StringArg {
 }
 
 impl StringArg {
-    /// Creates a plain (non-sensitive) string argument.
-    pub fn plain(value: impl Into<String>) -> Self {
-        Self::Plain(value.into())
-    }
-
-    /// Creates a sensitive string argument whose value is redacted in logs and
-    /// errors.
-    pub fn sensitive(value: impl Into<String>) -> Self {
-        Self::Sensitive(SensitiveString::new(value))
-    }
-
-    /// Returns a log-safe string representation (`"<hidden>"` for sensitive
-    /// arguments).
+    /// Returns the plain string or [`SensitiveString::REDACTED_STR`] for
+    /// sensitive arguments.
     #[must_use]
-    pub fn as_log_str(&self) -> &str {
+    pub fn as_str(&self) -> &str {
         match self {
             Self::Plain(s) => s,
-            Self::Sensitive(_) => SensitiveString::REDACTED,
+            Self::Sensitive(_) => SensitiveString::REDACTED_STR,
         }
     }
 }
 
 impl fmt::Debug for StringArg {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        fmt::Debug::fmt(self.as_log_str(), f)
+        fmt::Debug::fmt(self.as_str(), f)
+    }
+}
+
+impl fmt::Display for StringArg {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.as_str())
     }
 }
 
@@ -75,22 +77,28 @@ mod tests {
     use super::{SensitiveString, StringArg};
 
     #[test]
-    fn sensitive_string_debug_redacts_inner_value() {
-        let secret = SensitiveString::new("TopSecret123");
-        let formatted = format!("{secret:?}");
-        assert_eq!(formatted, r#""<hidden>""#);
-        assert!(!formatted.contains("TopSecret123"));
-        assert_eq!(secret.extract_string(), "TopSecret123");
+    fn sensitive_string_debug_and_display_redact_inner_value() {
+        let sensitive = SensitiveString::new("TopSecret123");
+        let debug_formatted = format!("{sensitive:?}");
+        let display_formatted = format!("{sensitive}");
+
+        assert_eq!(debug_formatted, r#""<redacted>""#);
+        assert_eq!(display_formatted, "<redacted>");
+        assert!(!debug_formatted.contains("TopSecret123"));
+        assert!(!display_formatted.contains("TopSecret123"));
+        assert_eq!(sensitive.unredacted(), "TopSecret123");
     }
 
     #[test]
-    fn string_arg_debug_and_log_str_redact_sensitive_variant() {
-        let plain = StringArg::plain("/fd");
-        let sensitive = StringArg::sensitive("TopSecret123");
+    fn string_arg_debug_display_and_as_str_redact_sensitive_variant() {
+        let plain = StringArg::Plain("/fd".to_string());
+        let sensitive = StringArg::Sensitive(SensitiveString::new("TopSecret123"));
 
-        assert_eq!(plain.as_log_str(), "/fd");
+        assert_eq!(plain.as_str(), "/fd");
         assert_eq!(format!("{plain:?}"), r#""/fd""#);
-        assert_eq!(sensitive.as_log_str(), SensitiveString::REDACTED);
-        assert_eq!(format!("{sensitive:?}"), r#""<hidden>""#);
+        assert_eq!(format!("{plain}"), "/fd");
+        assert_eq!(sensitive.as_str(), SensitiveString::REDACTED_STR);
+        assert_eq!(format!("{sensitive:?}"), r#""<redacted>""#);
+        assert_eq!(format!("{sensitive}"), "<redacted>");
     }
 }

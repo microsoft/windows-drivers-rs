@@ -31,26 +31,12 @@ pub struct CommandExec {}
 
 #[automock]
 impl CommandExec {
-    /// Runs an executable specified by a path or a bare name.
-    /// Bare names use the OS executable search rules, including the `PATH`
-    /// environment variable.
+    /// Runs an executable specified by a path or a bare name with [`StringArg`]
+    /// arguments. Bare names use the OS executable search rules, including the
+    /// `PATH` environment variable. [`StringArg::Sensitive`] values are
+    /// redacted from logs and error messages.
     #[mockall::concretize]
     pub fn run<P: AsRef<Path>>(
-        &self,
-        path: P,
-        args: &[&str],
-        env_vars: Option<&HashMap<&str, &str>>,
-        working_dir: Option<&Path>,
-    ) -> Result<Output, CommandError> {
-        let plain_args: Vec<StringArg> = args.iter().map(|&arg| StringArg::plain(arg)).collect();
-        self.run_with_args(path, &plain_args, env_vars, working_dir)
-    }
-
-    /// Runs an executable specified by a path or a bare name with typed
-    /// [`StringArg`] arguments, redacting [`StringArg::Sensitive`] values from
-    /// logs and error messages.
-    #[mockall::concretize]
-    pub fn run_with_args<P: AsRef<Path>>(
         &self,
         path: P,
         args: &[StringArg],
@@ -58,14 +44,14 @@ impl CommandExec {
         working_dir: Option<&Path>,
     ) -> Result<Output, CommandError> {
         let command = path.as_ref();
-        let log_args: Vec<&str> = args.iter().map(StringArg::as_log_str).collect();
+        let log_args: Vec<&str> = args.iter().map(StringArg::as_str).collect();
         let mut cmd = Command::new(command);
         let command = command.to_string_lossy();
         debug!("Running: {} {:?}", command, log_args);
 
         cmd.args(args.iter().map(|arg| match arg {
             StringArg::Plain(s) => s.as_str(),
-            StringArg::Sensitive(secret) => secret.extract_string(),
+            StringArg::Sensitive(secret) => secret.unredacted(),
         }));
 
         if let Some(env) = env_vars {
@@ -104,7 +90,7 @@ mod tests {
     use std::{env, ffi::OsString, fs, os::windows::ffi::OsStringExt, path::PathBuf};
 
     use super::CommandExec;
-    use crate::args::StringArg;
+    use crate::args::{SensitiveString, StringArg};
 
     #[test]
     fn run_executes_non_unicode_executable_path() {
@@ -119,22 +105,23 @@ mod tests {
         fs::copy(source, &executable).unwrap();
         assert!(executable.to_str().is_none());
 
+        let args = ["/D", "/C", "exit 0"].map(|arg| StringArg::Plain(arg.to_string()));
         let output = CommandExec::default()
-            .run(&executable, &["/D", "/C", "exit 0"], None, None)
+            .run(&executable, &args, None, None)
             .unwrap();
 
         assert!(output.status.success());
     }
 
     #[test]
-    fn run_with_args_redacts_sensitive_arg_in_error() {
+    fn run_redacts_sensitive_arg_in_error() {
         let exec = CommandExec::default();
         let err = exec
-            .run_with_args(
+            .run(
                 "cargo_wdk_nonexistent_command_xyz",
                 &[
-                    StringArg::plain("--password"),
-                    StringArg::sensitive("supersecret"),
+                    StringArg::Plain("--password".to_string()),
+                    StringArg::Sensitive(SensitiveString::new("supersecret")),
                 ],
                 None,
                 None,
@@ -142,7 +129,7 @@ mod tests {
             .expect_err("a nonexistent command should fail to spawn");
         let msg = err.to_string();
         assert!(
-            msg.contains("<hidden>"),
+            msg.contains(SensitiveString::REDACTED_STR),
             "expected redaction placeholder in error, got: {msg}"
         );
         assert!(
@@ -156,16 +143,16 @@ mod tests {
     }
 
     #[test]
-    fn run_with_args_passes_unredacted_sensitive_arg_to_command() {
+    fn run_passes_unredacted_sensitive_arg_to_command() {
         let exec = CommandExec::default();
         let output = exec
-            .run_with_args(
+            .run(
                 "cmd.exe",
                 &[
-                    StringArg::plain("/D"),
-                    StringArg::plain("/C"),
-                    StringArg::plain("echo"),
-                    StringArg::sensitive("supersecret"),
+                    StringArg::Plain("/D".to_string()),
+                    StringArg::Plain("/C".to_string()),
+                    StringArg::Plain("echo".to_string()),
+                    StringArg::Sensitive(SensitiveString::new("supersecret")),
                 ],
                 None,
                 None,

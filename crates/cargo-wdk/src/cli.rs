@@ -32,7 +32,7 @@ use crate::{
         clean::CleanAction,
         new::{DriverType, KMDF_STR, NewAction, UMDF_STR, WDM_STR},
     },
-    args::StringArg,
+    args::{SensitiveString, StringArg},
 };
 
 const ABOUT_STRING: &str = "cargo-wdk is a cargo extension that can be used to create and build \
@@ -257,8 +257,7 @@ impl BuildArgs {
             return Ok(None);
         };
         for arg in &args {
-            let arg = arg.as_log_str();
-            let lower = arg.to_ascii_lowercase();
+            let lower = arg.as_str().to_ascii_lowercase();
             if lower.starts_with("/driver:") || lower.starts_with("/drv:") {
                 return Err(Cli::command().error(
                     ErrorKind::ArgumentConflict,
@@ -282,9 +281,8 @@ impl BuildArgs {
             return Ok(None);
         };
         for arg in &args {
-            let arg = arg.as_log_str();
             // `stampinf` accepts both `-x` and `/x`, case-insensitively.
-            let Some(arg_name) = arg.strip_prefix(['-', '/']) else {
+            let Some(arg_name) = arg.as_str().strip_prefix(['-', '/']) else {
                 continue;
             };
             if RESERVED_ARGS
@@ -318,7 +316,7 @@ impl BuildArgs {
             return Ok(None);
         };
         for arg in &args {
-            let arg = arg.as_log_str();
+            let arg = arg.as_str();
             let mode_flag = arg.trim_start_matches(['/', '-']).to_ascii_lowercase();
             let reason = if MODE_FLAGS.contains(&mode_flag.as_str()) {
                 format!(
@@ -427,9 +425,9 @@ impl TypedValueParser for PassthroughArgsParser {
                         .any(|sensitive| flag.eq_ignore_ascii_case(sensitive))
                 });
                 let arg = if redact_next {
-                    StringArg::sensitive(token)
+                    StringArg::Sensitive(SensitiveString::new(token))
                 } else {
-                    StringArg::plain(token)
+                    StringArg::Plain(token)
                 };
                 redact_next = is_sensitive_flag;
                 arg
@@ -552,7 +550,7 @@ mod tests {
 
     use crate::{
         actions::{build::SignMode, new::DriverType},
-        args::StringArg,
+        args::{SensitiveString, StringArg},
         cli::{BuildArgs, Cli, NewArgs, Subcmd},
     };
 
@@ -691,7 +689,10 @@ mod tests {
                 args.sign_mode().expect("mapping should succeed"),
                 SignMode::Test {
                     verify_signature: true,
-                    signtool_args: Some(vec![StringArg::plain("/fd"), StringArg::plain("SHA256")]),
+                    signtool_args: Some(vec![
+                        StringArg::Plain("/fd".to_string()),
+                        StringArg::Plain("SHA256".to_string())
+                    ]),
                 }
             );
         }
@@ -707,7 +708,7 @@ mod tests {
                     "password leaked in BuildArgs Debug for flag {flag}: {args_debug}"
                 );
                 assert!(
-                    args_debug.contains("\"<hidden>\""),
+                    args_debug.contains("\"<redacted>\""),
                     "expected redacted value in BuildArgs Debug for flag {flag}: {args_debug}"
                 );
 
@@ -717,12 +718,12 @@ mod tests {
                     SignMode::Test {
                         verify_signature: false,
                         signtool_args: Some(vec![
-                            StringArg::plain("/f"),
-                            StringArg::plain("cert.pfx"),
-                            StringArg::plain(flag),
-                            StringArg::sensitive("TopSecret123"),
-                            StringArg::plain("/fd"),
-                            StringArg::plain("SHA256"),
+                            StringArg::Plain("/f".to_string()),
+                            StringArg::Plain("cert.pfx".to_string()),
+                            StringArg::Plain(flag.to_string()),
+                            StringArg::Sensitive(SensitiveString::new("TopSecret123")),
+                            StringArg::Plain("/fd".to_string()),
+                            StringArg::Plain("SHA256".to_string()),
                         ]),
                     }
                 );
@@ -733,7 +734,7 @@ mod tests {
                     "password leaked in SignMode Debug for flag {flag}: {sign_mode_debug}"
                 );
                 assert!(
-                    sign_mode_debug.contains("\"<hidden>\""),
+                    sign_mode_debug.contains("\"<redacted>\""),
                     "expected redacted value in SignMode Debug for flag {flag}: {sign_mode_debug}"
                 );
             }
@@ -828,10 +829,11 @@ mod tests {
                 .expect("args should parse");
             assert_eq!(
                 args.inf2cat_args().expect("should resolve"),
-                Some(vec![
-                    StringArg::plain("/os:10_x64"),
-                    StringArg::plain("/uselocaltime"),
-                ])
+                Some(
+                    ["/os:10_x64", "/uselocaltime"]
+                        .map(|s| StringArg::Plain(s.to_string()))
+                        .to_vec()
+                )
             );
         }
 
@@ -900,14 +902,11 @@ mod tests {
             .expect("args should parse");
             assert_eq!(
                 args.stampinf_args().expect("should resolve"),
-                Some(vec![
-                    StringArg::plain("-d"),
-                    StringArg::plain("01/01/2026"),
-                    StringArg::plain("/v"),
-                    StringArg::plain("1.2.3.4"),
-                    StringArg::plain("-p"),
-                    StringArg::plain("Contoso Ltd"),
-                ])
+                Some(
+                    ["-d", "01/01/2026", "/v", "1.2.3.4", "-p", "Contoso Ltd"]
+                        .map(|s| StringArg::Plain(s.to_string()))
+                        .to_vec()
+                )
             );
         }
 
@@ -938,7 +937,7 @@ mod tests {
                     parse_build_args(&["--infverif-args", value]).expect("args should parse");
                 assert_eq!(
                     args.infverif_args().expect("should resolve"),
-                    Some(expected.map(StringArg::plain).to_vec()),
+                    Some(expected.map(|s| StringArg::Plain(s.to_string())).to_vec()),
                     "unexpected args for {value:?}"
                 );
             }
@@ -951,7 +950,7 @@ mod tests {
         use clap::{CommandFactory, builder::TypedValueParser};
 
         use super::super::{Cli, PassthroughArgs, PassthroughArgsParser};
-        use crate::args::StringArg;
+        use crate::args::{SensitiveString, StringArg};
 
         fn parse(
             raw: &str,
@@ -969,12 +968,7 @@ mod tests {
             let parsed = parse("/fd SHA384 /f cert.pfx", &[]).expect("should parse");
             assert_eq!(
                 parsed.0,
-                vec![
-                    StringArg::plain("/fd"),
-                    StringArg::plain("SHA384"),
-                    StringArg::plain("/f"),
-                    StringArg::plain("cert.pfx"),
-                ]
+                ["/fd", "SHA384", "/f", "cert.pfx"].map(|s| StringArg::Plain(s.to_string()))
             );
         }
 
@@ -983,12 +977,7 @@ mod tests {
             let parsed = parse("/n \"CN=Contoso Root\" /fd SHA256", &[]).expect("should parse");
             assert_eq!(
                 parsed.0,
-                vec![
-                    StringArg::plain("/n"),
-                    StringArg::plain("CN=Contoso Root"),
-                    StringArg::plain("/fd"),
-                    StringArg::plain("SHA256"),
-                ]
+                ["/n", "CN=Contoso Root", "/fd", "SHA256"].map(|s| StringArg::Plain(s.to_string()))
             );
         }
 
@@ -1021,8 +1010,71 @@ mod tests {
         fn preserves_quoted_empty_args() {
             for value in ["/p \"\"", "/p ''"] {
                 let parsed = parse(value, &[]).expect("should parse");
-                assert_eq!(parsed.0, vec![StringArg::plain("/p"), StringArg::plain("")]);
+                assert_eq!(
+                    parsed.0,
+                    vec![
+                        StringArg::Plain("/p".to_string()),
+                        StringArg::Plain(String::new()),
+                    ]
+                );
             }
+        }
+
+        #[test]
+        fn parses_hyphen_and_slash_prefixed_sensitive_flags_case_insensitively() {
+            for flag in ["/p", "-p", "/P", "-P"] {
+                let raw = format!("/f cert.pfx {flag} \"my secret\" /fd SHA256");
+                let parsed = parse(&raw, &["p"]).expect("should parse");
+                assert_eq!(
+                    parsed.0,
+                    vec![
+                        StringArg::Plain("/f".to_string()),
+                        StringArg::Plain("cert.pfx".to_string()),
+                        StringArg::Plain(flag.to_string()),
+                        StringArg::Sensitive(SensitiveString::new("my secret")),
+                        StringArg::Plain("/fd".to_string()),
+                        StringArg::Plain("SHA256".to_string()),
+                    ]
+                );
+            }
+
+            let parsed = parse("/p first -TOKEN second /n plain", &["p", "token"])
+                .expect("should parse multiple sensitive flags");
+            assert_eq!(
+                parsed.0,
+                vec![
+                    StringArg::Plain("/p".to_string()),
+                    StringArg::Sensitive(SensitiveString::new("first")),
+                    StringArg::Plain("-TOKEN".to_string()),
+                    StringArg::Sensitive(SensitiveString::new("second")),
+                    StringArg::Plain("/n".to_string()),
+                    StringArg::Plain("plain".to_string()),
+                ]
+            );
+        }
+
+        #[test]
+        fn redacts_consecutive_sensitive_flags_correctly() {
+            let parsed = parse("/p /p secret /fd SHA256", &["p"]).expect("should parse");
+            assert_eq!(
+                parsed.0,
+                vec![
+                    StringArg::Plain("/p".to_string()),
+                    StringArg::Sensitive(SensitiveString::new("/p")),
+                    StringArg::Sensitive(SensitiveString::new("secret")),
+                    StringArg::Plain("/fd".to_string()),
+                    StringArg::Plain("SHA256".to_string()),
+                ]
+            );
+        }
+
+        #[test]
+        fn handles_trailing_sensitive_flags() {
+            let parsed = parse("/f cert.pfx /p", &["p"]).expect("should parse");
+            assert_eq!(
+                parsed.0,
+                ["/f", "cert.pfx", "/p"].map(|s| StringArg::Plain(s.to_string()))
+            );
         }
     }
 
