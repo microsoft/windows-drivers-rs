@@ -3,10 +3,22 @@
 //! This module defines the top-level CLI layer, its argument types and
 //! structures used for parsing and validating arguments for various
 //! subcommands.
-use std::path::{Path, PathBuf};
+use std::{
+    ffi::OsStr,
+    path::{Path, PathBuf},
+};
 
 use anyhow::Result;
-use clap::{ArgGroup, Args, CommandFactory, Parser, Subcommand, ValueEnum, error::ErrorKind};
+use clap::{
+    ArgGroup,
+    Args,
+    CommandFactory,
+    Parser,
+    Subcommand,
+    ValueEnum,
+    builder::{StringValueParser, TypedValueParser},
+    error::ErrorKind,
+};
 use clap_cargo::Features;
 use clap_verbosity_flag::Verbosity;
 use mockall_double::double;
@@ -149,7 +161,7 @@ pub struct BuildArgs {
         value_name = "ARGS",
         // `signtool` args can be `-` prefixed.
         allow_hyphen_values = true,
-        value_parser = |raw: &str| parse_passthrough_args(raw, &["p"]),
+        value_parser = PassthroughArgsParser { sensitive_flags: &["p"] },
         help_heading = "Driver Signing"
     )]
     pub signtool_args: Option<PassthroughArgs>,
@@ -165,7 +177,7 @@ pub struct BuildArgs {
     #[arg(
         long,
         value_name = "ARGS",
-        value_parser = |raw: &str| parse_passthrough_args(raw, &[]),
+        value_parser = PassthroughArgsParser { sensitive_flags: &[] },
         help_heading = "Inf2Cat Options"
     )]
     pub inf2cat_args: Option<PassthroughArgs>,
@@ -177,7 +189,7 @@ pub struct BuildArgs {
         value_name = "ARGS",
         // `stampinf` args can be `-` prefixed.
         allow_hyphen_values = true,
-        value_parser = |raw: &str| parse_passthrough_args(raw, &[]),
+        value_parser = PassthroughArgsParser { sensitive_flags: &[] },
         help_heading = "Stampinf Options"
     )]
     pub stampinf_args: Option<PassthroughArgs>,
@@ -189,7 +201,7 @@ pub struct BuildArgs {
         value_name = "ARGS",
         // `infverif` args can be `-` prefixed.
         allow_hyphen_values = true,
-        value_parser = |raw: &str| parse_passthrough_args(raw, &[]),
+        value_parser = PassthroughArgsParser { sensitive_flags: &[] },
         help_heading = "InfVerif Options"
     )]
     pub infverif_args: Option<PassthroughArgs>,
@@ -329,77 +341,103 @@ impl BuildArgs {
     }
 }
 
-/// Parses a raw passthrough argument string into individual [`StringArg`]s
+/// Custom [`TypedValueParser`] for passthrough tool arguments.
 ///
 /// Rules:
 /// - Whitespace separates arguments
 /// - Quoted spans (single or double quotes) are preserved as a single argument
-/// - Unterminated quotes are rejected with an error
+/// - Unterminated quotes are rejected with an error (omitting the raw input
+///   value whenever `sensitive_flags` is non-empty so sensitive values such as
+///   `signtool` passwords are never echoed)
 /// - Any token immediately following a `-<flag>` or `/<flag>` matching
 ///   `sensitive_flags` (case-insensitively) is wrapped as
 ///   [`StringArg::Sensitive`]
-fn parse_passthrough_args(raw: &str, sensitive_flags: &[&str]) -> Result<PassthroughArgs, String> {
-    let mut args = Vec::new();
-    let mut current = String::new();
-    let mut in_arg = false;
-    let mut quote: Option<char> = None;
+#[derive(Clone)]
+struct PassthroughArgsParser {
+    sensitive_flags: &'static [&'static str],
+}
 
-    for c in raw.chars() {
-        match quote {
-            Some(q) => {
-                if c == q {
-                    quote = None;
-                } else {
+impl TypedValueParser for PassthroughArgsParser {
+    type Value = PassthroughArgs;
+
+    fn parse_ref(
+        &self,
+        cmd: &clap::Command,
+        arg: Option<&clap::Arg>,
+        value: &OsStr,
+    ) -> Result<Self::Value, clap::Error> {
+        let raw = StringValueParser::new().parse_ref(cmd, arg, value)?;
+
+        let mut args = Vec::new();
+        let mut current = String::new();
+        let mut in_arg = false;
+        let mut quote: Option<char> = None;
+
+        for c in raw.chars() {
+            match quote {
+                Some(q) => {
+                    if c == q {
+                        quote = None;
+                    } else {
+                        current.push(c);
+                    }
+                }
+                None if c == '"' || c == '\'' => {
+                    quote = Some(c);
+                    in_arg = true;
+                }
+                None if c.is_whitespace() => {
+                    if in_arg {
+                        let token = std::mem::take(&mut current);
+                        args.push(token);
+                        in_arg = false;
+                    }
+                }
+                None => {
                     current.push(c);
+                    in_arg = true;
                 }
-            }
-            None if c == '"' || c == '\'' => {
-                quote = Some(c);
-                in_arg = true;
-            }
-            None if c.is_whitespace() => {
-                if in_arg {
-                    let token = std::mem::take(&mut current);
-                    args.push(token);
-                    in_arg = false;
-                }
-            }
-            None => {
-                current.push(c);
-                in_arg = true;
             }
         }
-    }
 
-    if let Some(q) = quote {
-        return Err(format!(
-            "unterminated `{q}` quote in passthrough arguments; make sure every quote is closed"
-        ));
-    }
-    if in_arg {
-        args.push(current);
-    }
-
-    let mut redact_next = false;
-    let args = args
-        .into_iter()
-        .map(|token| {
-            let is_sensitive_flag = token.strip_prefix(['-', '/']).is_some_and(|flag| {
-                sensitive_flags
-                    .iter()
-                    .any(|sensitive| flag.eq_ignore_ascii_case(sensitive))
-            });
-            let arg = if redact_next {
-                StringArg::sensitive(token)
+        if let Some(q) = quote {
+            let reason = format!(
+                "unterminated `{q}` quote in passthrough arguments; make sure every quote is \
+                 closed"
+            );
+            let arg_display = arg.map_or_else(|| "...".to_string(), ToString::to_string);
+            let msg = if self.sensitive_flags.is_empty() {
+                format!("invalid value '{raw}' for '{arg_display}': {reason}")
             } else {
-                StringArg::plain(token)
+                format!("invalid value for '{arg_display}': {reason}")
             };
-            redact_next = is_sensitive_flag;
-            arg
-        })
-        .collect();
+            return Err(cmd.clone().error(ErrorKind::ValueValidation, msg));
+        }
+        if in_arg {
+            args.push(current);
+        }
 
-    Ok(PassthroughArgs(args))
+        let mut redact_next = false;
+        let args = args
+            .into_iter()
+            .map(|token| {
+                let is_sensitive_flag = token.strip_prefix(['-', '/']).is_some_and(|flag| {
+                    self.sensitive_flags
+                        .iter()
+                        .any(|sensitive| flag.eq_ignore_ascii_case(sensitive))
+                });
+                let arg = if redact_next {
+                    StringArg::sensitive(token)
+                } else {
+                    StringArg::plain(token)
+                };
+                redact_next = is_sensitive_flag;
+                arg
+            })
+            .collect();
+
+        Ok(PassthroughArgs(args))
+    }
 }
 
 /// Subcommands
@@ -702,6 +740,74 @@ mod tests {
         }
 
         #[test]
+        fn signtool_args_parse_error_does_not_echo_raw_input() {
+            let err = parse_build_args(&[
+                "--signtool-args",
+                "/f cert.pfx /p TopSecret123 /n \"unterminated",
+            ])
+            .expect_err("unterminated quote should fail to parse");
+            assert_eq!(err.kind(), clap::error::ErrorKind::ValueValidation);
+            let msg = err.to_string();
+            assert!(
+                !msg.contains("TopSecret123"),
+                "password leaked in parse error: {msg}"
+            );
+            assert!(
+                !msg.contains("cert.pfx"),
+                "raw input should be omitted from sensitive parse error: {msg}"
+            );
+            assert!(
+                msg.contains("invalid value for '--signtool-args <ARGS>'"),
+                "expected argument context in parse error: {msg}"
+            );
+            assert!(
+                msg.contains("unterminated `\"` quote"),
+                "expected parse failure reason in error: {msg}"
+            );
+        }
+
+        #[test]
+        fn signtool_args_invalid_utf8_does_not_echo_raw_input() {
+            use std::{ffi::OsString, os::windows::ffi::OsStringExt};
+
+            let mut invalid = OsString::from("/p TopSecret123 ");
+            invalid.push(OsString::from_wide(&[0xD800]));
+            let err = Cli::try_parse_from([
+                OsString::from("cargo"),
+                OsString::from("wdk"),
+                OsString::from("build"),
+                OsString::from("--signtool-args"),
+                invalid,
+            ])
+            .expect_err("non-UTF-8 value should fail to parse");
+            assert_eq!(err.kind(), clap::error::ErrorKind::InvalidUtf8);
+            let msg = err.to_string();
+            assert!(
+                !msg.contains("TopSecret123"),
+                "password leaked in invalid UTF-8 error: {msg}"
+            );
+        }
+
+        #[test]
+        fn non_sensitive_passthrough_args_parse_error_includes_raw_input() {
+            let raw = "/os:10_x64 \"unterminated";
+            let err = parse_build_args(&["--inf2cat-args", raw])
+                .expect_err("unterminated quote should fail to parse");
+            assert_eq!(err.kind(), clap::error::ErrorKind::ValueValidation);
+            let msg = err.to_string();
+            assert!(
+                msg.contains(&format!(
+                    "invalid value '{raw}' for '--inf2cat-args <ARGS>'"
+                )),
+                "expected raw value in non-sensitive parse error: {msg}"
+            );
+            assert!(
+                msg.contains("unterminated `\"` quote"),
+                "expected parse failure reason in error: {msg}"
+            );
+        }
+
+        #[test]
         fn inf2cat_args_rejects_driver_switch() {
             for value in ["/driver:x", "/DRIVER:x", "/drv:x", "/os:10_x64 /driver:y"] {
                 let args = parse_build_args(&["--inf2cat-args", value]).expect("args should parse");
@@ -840,13 +946,27 @@ mod tests {
     }
 
     mod parse_passthrough_args {
-        use super::super::parse_passthrough_args;
+        use std::ffi::OsStr;
+
+        use clap::{CommandFactory, builder::TypedValueParser};
+
+        use super::super::{Cli, PassthroughArgs, PassthroughArgsParser};
         use crate::args::StringArg;
+
+        fn parse(
+            raw: &str,
+            sensitive_flags: &'static [&'static str],
+        ) -> Result<PassthroughArgs, clap::Error> {
+            PassthroughArgsParser { sensitive_flags }.parse_ref(
+                &Cli::command(),
+                None,
+                OsStr::new(raw),
+            )
+        }
 
         #[test]
         fn tokenizes_whitespace_separated_args() {
-            let parsed =
-                parse_passthrough_args("/fd SHA384 /f cert.pfx", &[]).expect("should parse");
+            let parsed = parse("/fd SHA384 /f cert.pfx", &[]).expect("should parse");
             assert_eq!(
                 parsed.0,
                 vec![
@@ -860,8 +980,7 @@ mod tests {
 
         #[test]
         fn preserves_quoted_spans() {
-            let parsed = parse_passthrough_args("/n \"CN=Contoso Root\" /fd SHA256", &[])
-                .expect("should parse");
+            let parsed = parse("/n \"CN=Contoso Root\" /fd SHA256", &[]).expect("should parse");
             assert_eq!(
                 parsed.0,
                 vec![
@@ -875,8 +994,9 @@ mod tests {
 
         #[test]
         fn rejects_unterminated_quote() {
-            let err = parse_passthrough_args("/n \"CN=Contoso", &[])
-                .expect_err("unterminated quote should be rejected");
+            let err = parse("/n \"CN=Contoso", &[])
+                .expect_err("unterminated quote should be rejected")
+                .to_string();
             assert!(
                 err.contains(
                     "unterminated `\"` quote in passthrough arguments; make sure every quote is \
@@ -889,7 +1009,7 @@ mod tests {
         #[test]
         fn treats_empty_or_whitespace_as_no_args() {
             for value in ["", "   ", "\t"] {
-                let parsed = parse_passthrough_args(value, &[]).expect("should parse");
+                let parsed = parse(value, &[]).expect("should parse");
                 assert!(
                     parsed.0.is_empty(),
                     "value {value:?} should parse to no args"
@@ -900,7 +1020,7 @@ mod tests {
         #[test]
         fn preserves_quoted_empty_args() {
             for value in ["/p \"\"", "/p ''"] {
-                let parsed = parse_passthrough_args(value, &[]).expect("should parse");
+                let parsed = parse(value, &[]).expect("should parse");
                 assert_eq!(parsed.0, vec![StringArg::plain("/p"), StringArg::plain("")]);
             }
         }
