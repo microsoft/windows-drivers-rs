@@ -108,7 +108,6 @@ pub struct PackageTask<'a> {
     // src paths
     src_inx_file_path: PathBuf,
     src_driver_binary_file_path: PathBuf,
-    src_renamed_driver_binary_file_path: PathBuf,
     src_pdb_file_path: PathBuf,
     src_cert_file_path: PathBuf,
 
@@ -186,9 +185,6 @@ impl<'a> PackageTask<'a> {
             DriverConfig::Umdf(_) => "dll",
         };
 
-        let src_renamed_driver_binary_file_path = params
-            .target_dir
-            .join(format!("{package_name}.{dest_driver_binary_extension}"));
         let dest_root_package_folder: PathBuf =
             params.target_dir.join(format!("{package_name}_package"));
         let dest_inf_file_path = dest_root_package_folder.join(format!("{package_name}.inf"));
@@ -213,7 +209,6 @@ impl<'a> PackageTask<'a> {
             sample_class: params.sample_class,
             src_inx_file_path,
             src_driver_binary_file_path,
-            src_renamed_driver_binary_file_path,
             src_pdb_file_path,
             src_cert_file_path,
             dest_root_package_folder,
@@ -275,9 +270,8 @@ impl<'a> PackageTask<'a> {
             "Copying files to package folder: {}",
             self.dest_root_package_folder.to_string_lossy()
         );
-        self.rename_driver_binary_extension()?;
         self.copy(
-            &self.src_renamed_driver_binary_file_path,
+            &self.src_driver_binary_file_path,
             &self.dest_driver_binary_path,
         )?;
         self.copy(&self.src_pdb_file_path, &self.dest_pdb_file_path)?;
@@ -339,14 +333,6 @@ impl<'a> PackageTask<'a> {
             ));
         }
         Ok(())
-    }
-
-    fn rename_driver_binary_extension(&self) -> Result<(), FileError> {
-        debug!("Renaming driver binary extension from .dll to .sys");
-        self.fs.rename(
-            &self.src_driver_binary_file_path,
-            &self.src_renamed_driver_binary_file_path,
-        )
     }
 
     fn copy(&self, src_file_path: &'a Path, dest_file_path: &'a Path) -> Result<u64, FileError> {
@@ -759,10 +745,6 @@ mod tests {
         assert_eq!(
             task.src_driver_binary_file_path,
             target_dir.join("test_package.dll")
-        );
-        assert_eq!(
-            task.src_renamed_driver_binary_file_path,
-            target_dir.join("test_package.sys")
         );
         assert_eq!(task.src_pdb_file_path, target_dir.join("test_package.pdb"));
         assert_eq!(
