@@ -772,6 +772,56 @@ mod signtool_args {
         });
     }
 
+    #[test]
+    fn wdm_driver_verbose_build_redacts_signtool_password() {
+        let driver = "wdm-driver";
+        let project_path = format!("tests/{driver}");
+        let secret = "DummySignToolPassword123";
+        with_mutex(&project_path, || {
+            setup_wdk_tool_path();
+            run_clean_cmd(&project_path);
+
+            let signtool_args = format!("/f nonexistent.pfx /p {secret} /fd SHA256");
+            let mut cmd = create_cargo_wdk_cmd(
+                "build",
+                Some(&["-v", "--signtool-args", &signtool_args]),
+                None,
+                Some(&project_path),
+            );
+            let assertion = cmd.assert().failure();
+            let output = assertion.get_output();
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            let stderr = String::from_utf8_lossy(&output.stderr);
+
+            assert!(
+                stderr.lines().any(
+                    |line| line.contains("Package task params:") && line.contains("<redacted>")
+                ),
+                "expected redacted password in PackageTask::new debug log; stderr:\n{stderr}"
+            );
+            assert!(
+                stderr
+                    .lines()
+                    .any(|line| line.contains("Running: signtool") && line.contains("<redacted>")),
+                "expected redacted password in CommandExec::run debug log; stderr:\n{stderr}"
+            );
+            assert!(
+                stderr
+                    .lines()
+                    .any(|line| line.contains("Error signing") && line.contains("<redacted>")),
+                "expected redacted password in signtool failure error; stderr:\n{stderr}"
+            );
+            assert!(
+                !stderr.contains(secret),
+                "password leaked into stderr:\n{stderr}"
+            );
+            assert!(
+                !stdout.contains(secret),
+                "password leaked into stdout:\n{stdout}"
+            );
+        });
+    }
+
     fn setup_wdk_tool_path() {
         wdk_build::cargo_make::setup_path().expect("failed to set up WDK tool paths");
     }
