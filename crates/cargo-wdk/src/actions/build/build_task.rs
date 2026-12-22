@@ -31,6 +31,8 @@ pub struct BuildTaskParams<'a> {
     pub locked: bool,
     /// Whether to forward `--workspace` to the `cargo build` invocation
     pub workspace: bool,
+    /// Packages to build
+    pub packages: &'a [String],
     /// The feature selection to forward to the `cargo` invocations
     pub features: &'a Features,
     /// The verbosity level for logging
@@ -101,6 +103,12 @@ impl<'a> BuildTask<'a> {
         if self.params.workspace {
             args.push("--workspace".to_string());
         }
+        args.extend(
+            self.params
+                .packages
+                .iter()
+                .flat_map(|package| ["--package".to_string(), package.clone()]),
+        );
         if let Some(profile) = self.params.profile {
             args.push("--profile".to_string());
             args.push(profile.to_string());
@@ -168,6 +176,7 @@ mod tests {
             target_arch: None,
             locked: false,
             workspace: false,
+            packages: &[],
             features,
             verbosity_level: clap_verbosity_flag::Verbosity::default(),
         }
@@ -232,6 +241,10 @@ mod tests {
             "--manifest-path".to_string(),
             manifest_path_string,
             "--workspace".to_string(),
+            "--package".to_string(),
+            "driver_1".to_string(),
+            "--package".to_string(),
+            "driver_2".to_string(),
             "--profile".to_string(),
             "release".to_string(),
             "--target".to_string(),
@@ -267,11 +280,13 @@ mod tests {
                     stderr: Vec::new(),
                 })
             });
+        let packages = ["driver_1".to_string(), "driver_2".to_string()];
         let task = BuildTask::new(
             BuildTaskParams {
                 profile: Some(&profile),
                 target_arch: Some(target_arch),
                 workspace: true,
+                packages: &packages,
                 ..default_build_task_params(&working_dir, &features)
             },
             &mock,
