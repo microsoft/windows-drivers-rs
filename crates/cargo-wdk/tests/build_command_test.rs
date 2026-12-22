@@ -548,7 +548,11 @@ mod sign_mode {
             // Rebuild with signing off (no clean in between). The package
             // folder is reassembled fresh, so the stale cert must
             // not be present.
-            run_build_cmd(&project_path, Some(&["--sign-mode", "off"]), None);
+            let stderr = run_build_cmd(&project_path, Some(&["--sign-mode", "off", "-v"]), None);
+            assert!(
+                stderr.contains("Removing existing driver package folder"),
+                "expected debug log for removing existing driver package folder; stderr:\n{stderr}"
+            );
             assert!(
                 !cert_in_package.exists(),
                 "stale cert must be removed after rebuilding with --sign-mode=off, but found {}",
