@@ -36,7 +36,7 @@ use crate::{
         Profile,
         SignMode,
         TargetPlatform,
-        error::{BuildActionError, PackageTaskError},
+        error::{BuildActionError, BuildTaskError, PackageTaskError},
         to_target_triple,
     },
     args::StringArg,
@@ -212,6 +212,49 @@ pub fn given_a_driver_project_when_profile_is_release_and_target_arch_is_arm64_t
         &cwd,
         profile,
         Some(target_arch),
+        verify_signature,
+        sample_class,
+        test_build_action,
+    );
+}
+
+#[test]
+pub fn given_a_driver_project_when_built_explicitly_with_package_flag_then_it_builds_successfully()
+{
+    // Input CLI args
+    let cwd = PathBuf::from("C:\\tmp");
+    let profile = None;
+    let target_arch = CpuArchitecture::Amd64;
+    let verify_signature = false;
+    let sample_class = false;
+    // Driver project data
+    let driver_type = "KMDF";
+    let driver_name = "sample-kmdf";
+    let driver_version = "0.0.1";
+    let wdk_metadata = get_cargo_metadata_wdk_metadata(driver_type, 1, 33);
+    let (workspace_member, package) =
+        get_cargo_metadata_package(&cwd, driver_name, driver_version, Some(&wdk_metadata), true);
+
+    let cargo_build_output = create_cargo_build_output_json(
+        driver_name,
+        driver_version,
+        &cwd,
+        &cwd.join("Cargo.toml"),
+        None,
+        profile,
+        true,
+    );
+
+    let test_build_action = &TestBuildAction::new(cwd.clone(), profile, None, sample_class)
+        .with_packages(&[driver_name])
+        .set_up_standalone_driver_project((workspace_member, package))
+        .expect_default_build_task_steps(Some(cargo_build_output), 25100u32)
+        .expect_default_package_task_steps(driver_name, target_arch, verify_signature);
+
+    assert_build_action_run_with_env_is_success(
+        &cwd,
+        profile,
+        None,
         verify_signature,
         sample_class,
         test_build_action,
@@ -2107,6 +2150,256 @@ pub fn given_a_workspace_when_workspace_flag_is_set_then_all_driver_members_are_
 }
 
 #[test]
+pub fn given_a_workspace_when_one_driver_member_is_selected_with_package_flag_then_only_that_member_is_packaged()
+ {
+    assert_workspace_with_explicit_package_selection(
+        None,
+        None,
+        &["sample-kmdf-1"],
+        &["sample-kmdf-1"],
+    );
+}
+
+#[test]
+pub fn given_a_workspace_when_multiple_driver_members_are_selected_with_package_flag_then_only_those_members_are_packaged()
+ {
+    assert_workspace_with_explicit_package_selection(
+        None,
+        None,
+        &["sample-kmdf-1", "sample-kmdf-2"],
+        &["sample-kmdf-1", "sample-kmdf-2"],
+    );
+}
+
+#[test]
+pub fn given_a_workspace_when_a_non_default_driver_member_is_selected_with_package_flag_then_only_that_member_is_packaged()
+ {
+    assert_workspace_with_explicit_package_selection(
+        None,
+        Some("sample-kmdf-1"),
+        &["sample-kmdf-2"],
+        &["sample-kmdf-2"],
+    );
+}
+
+#[test]
+pub fn given_a_workspace_when_a_driver_member_is_selected_twice_with_package_flag_then_that_member_is_packaged_only_once()
+ {
+    assert_workspace_with_explicit_package_selection(
+        None,
+        None,
+        &["sample-kmdf-1", "sample-kmdf-1"],
+        &["sample-kmdf-1"],
+    );
+}
+
+#[test]
+pub fn given_a_workspace_when_a_sibling_driver_member_is_selected_with_package_flag_from_inside_a_member_then_it_is_packaged()
+ {
+    assert_workspace_with_explicit_package_selection(
+        Some("sample-kmdf-1"),
+        Some("sample-kmdf-1"),
+        &["sample-kmdf-2"],
+        &["sample-kmdf-2"],
+    );
+}
+
+#[test]
+pub fn given_a_workspace_when_a_non_driver_member_is_selected_with_package_flag_then_it_is_built_but_not_packaged()
+ {
+    assert_workspace_with_explicit_package_selection(None, None, &["non-driver"], &[]);
+}
+
+#[test]
+pub fn given_a_workspace_when_a_nonexistent_member_is_selected_with_package_flag_then_build_fails_and_packaging_is_skipped()
+ {
+    let cwd = PathBuf::from("C:\\tmp");
+
+    let mut action = set_up_build_action_with_package_flag(&cwd, &["missing-driver"]);
+    action
+        .mock_run_command
+        .expect_run()
+        .withf(|_, args, _, _| {
+            args.first() == Some(&StringArg::Plain("build".to_string()))
+                && args.windows(2).any(|pair| {
+                    pair == [
+                        StringArg::Plain("--package".to_string()),
+                        StringArg::Plain("missing-driver".to_string()),
+                    ]
+                })
+        })
+        .once()
+        .returning(|_, args, _, _| {
+            Err(CommandError::from_output(
+                "cargo",
+                &args.iter().map(StringArg::as_str).collect::<Vec<_>>(),
+                &Output {
+                    status: ExitStatus::from_raw(101),
+                    stdout: vec![],
+                    stderr: b"error: package ID specification `missing-driver` did not match \
+                              any packages"
+                        .to_vec(),
+                },
+            ))
+        });
+
+    let build_action = initialize_build_action(&cwd, None, None, false, false, &action);
+
+    assert!(matches!(
+        run_build_action(build_action),
+        Err(BuildActionError::BuildTask(BuildTaskError::CargoBuild(_)))
+    ));
+}
+
+fn set_up_build_action_with_package_flag(cwd: &Path, selected: &[&str]) -> TestBuildAction {
+    TestBuildAction::new(cwd.to_path_buf(), None, None, false)
+        .with_packages(selected)
+        .expect_detect_wdk_build_number(25100)
+        .expect_root_manifest_exists(cwd, true)
+}
+
+fn assert_workspace_with_explicit_package_selection(
+    cwd_member: Option<&str>,
+    default_member: Option<&str>,
+    selected: &[&str],
+    expected_packaged_members: &[&str],
+) {
+    let root = PathBuf::from("C:\\tmp");
+    let cwd = cwd_member.map_or_else(|| root.clone(), |member| root.join(member));
+    let wdk_metadata = get_cargo_metadata_wdk_metadata("KMDF", 1, 33);
+    let mut action = set_up_build_action_with_package_flag(&cwd, selected);
+    let mut package_metadata = Vec::new();
+    let mut expected_artifacts = Vec::new();
+
+    for (name, metadata) in [
+        ("sample-kmdf-1", Some(&wdk_metadata)),
+        ("sample-kmdf-2", Some(&wdk_metadata)),
+        ("sample-kmdf-3", Some(&wdk_metadata)),
+        ("non-driver", None),
+    ] {
+        let dir = root.join(name);
+        let is_cdylib = metadata.is_some();
+        let (id, package) = get_cargo_metadata_package(&dir, name, "0.0.1", metadata, is_cdylib);
+
+        if default_member == Some(name) {
+            action = action.with_workspace_default_members(vec![id.clone()]);
+        }
+
+        package_metadata.push((id, package));
+        expected_artifacts.push(create_cargo_build_output_json(
+            name,
+            "0.0.1",
+            &root,
+            &dir.join("Cargo.toml"),
+            None,
+            None,
+            is_cdylib,
+        ));
+    }
+
+    action = action
+        .set_up_workspace_with_multiple_driver_projects(&root, Some(wdk_metadata), package_metadata)
+        .expect_cargo_build(&cwd, Some(combine_cargo_build_outputs(&expected_artifacts)));
+
+    for member in expected_packaged_members {
+        action = action.expect_default_package_task_steps_for_workspace_at(
+            &root,
+            member,
+            CpuArchitecture::Amd64,
+            false,
+        );
+    }
+
+    assert_build_action_run_with_env_is_success(&cwd, None, None, false, false, &action);
+}
+
+#[test]
+pub fn given_a_workspace_when_both_workspace_and_package_flags_are_set_then_all_driver_members_are_packaged()
+ {
+    let cwd = PathBuf::from("C:\\tmp");
+    let profile = None;
+    let target_arch = CpuArchitecture::Amd64;
+    let verify_signature = false;
+    let sample_class = false;
+
+    let driver_name_1 = "sample-kmdf-1";
+    let driver_name_2 = "sample-kmdf-2";
+    let driver_dir_1 = cwd.join(driver_name_1);
+    let driver_dir_2 = cwd.join(driver_name_2);
+    let wdk_metadata = get_cargo_metadata_wdk_metadata("KMDF", 1, 33);
+    let (workspace_member_1, package_1) = get_cargo_metadata_package(
+        &driver_dir_1,
+        driver_name_1,
+        "0.0.1",
+        Some(&wdk_metadata),
+        true,
+    );
+    let (workspace_member_2, package_2) = get_cargo_metadata_package(
+        &driver_dir_2,
+        driver_name_2,
+        "0.0.2",
+        Some(&wdk_metadata),
+        true,
+    );
+    let artifact_1 = create_cargo_build_output_json(
+        driver_name_1,
+        "0.0.1",
+        &cwd,
+        &driver_dir_1.join("Cargo.toml"),
+        None,
+        profile,
+        true,
+    );
+    let artifact_2 = create_cargo_build_output_json(
+        driver_name_2,
+        "0.0.2",
+        &cwd,
+        &driver_dir_2.join("Cargo.toml"),
+        None,
+        profile,
+        true,
+    );
+
+    let test_build_action = &TestBuildAction::new(cwd.clone(), profile, None, sample_class)
+        .with_workspace(true)
+        .with_packages(&[driver_name_1])
+        .with_workspace_default_members(vec![workspace_member_1.clone()])
+        .set_up_workspace_with_multiple_driver_projects(
+            &cwd,
+            Some(wdk_metadata),
+            vec![
+                (workspace_member_1, package_1),
+                (workspace_member_2, package_2),
+            ],
+        )
+        .expect_detect_wdk_build_number(25100u32)
+        .expect_root_manifest_exists(&cwd, true)
+        .expect_cargo_build(
+            &cwd,
+            Some(combine_cargo_build_outputs(&[artifact_1, artifact_2])),
+        )
+        .expect_default_package_task_steps_for_workspace(
+            driver_name_1,
+            target_arch,
+            verify_signature,
+        )
+        .expect_default_package_task_steps_for_workspace(
+            driver_name_2,
+            target_arch,
+            verify_signature,
+        );
+
+    assert_build_action_run_with_env_is_success(
+        &cwd,
+        profile,
+        None,
+        verify_signature,
+        sample_class,
+        test_build_action,
+    );
+}
+
+#[test]
 pub fn given_a_workspace_when_workspace_flag_is_set_from_a_member_then_all_driver_members_are_packaged()
  {
     // Input CLI args
@@ -2789,6 +3082,7 @@ fn initialize_build_action<'a>(
             is_sample_class: sample_class,
             locked: test_build_action.locked,
             workspace: test_build_action.workspace,
+            packages: &test_build_action.packages,
             target_platform: TargetPlatform::Universal,
             features: &test_build_action.features,
             verbosity_level: clap_verbosity_flag::Verbosity::new(1, 0),
@@ -2855,6 +3149,7 @@ struct TestBuildAction {
     sign_mode: SignMode,
     locked: bool,
     workspace: bool,
+    packages: Vec<String>,
     features: Features,
     workspace_default_members: Option<Vec<TestMetadataWorkspaceMemberId>>,
 
@@ -2889,6 +3184,7 @@ impl TestBuildAction {
             },
             locked: false,
             workspace: false,
+            packages: Vec::new(),
             features: Features::default(),
             workspace_default_members: None,
             mock_run_command,
@@ -2906,6 +3202,11 @@ impl TestBuildAction {
 
     fn with_locked(mut self, locked: bool) -> Self {
         self.locked = locked;
+        self
+    }
+
+    fn with_packages(mut self, packages: &[&str]) -> Self {
+        self.packages = packages.iter().map(ToString::to_string).collect();
         self
     }
 
@@ -3220,7 +3521,6 @@ impl TestBuildAction {
             .to_string_lossy()
             .trim_start_matches("\\\\?\\")
             .to_string();
-        let profile_str = self.profile.as_ref().map(ToString::to_string);
         let target_triple = self.target_arch.map(to_target_triple);
         let mut expected_args = vec![
             "build",
@@ -3231,9 +3531,16 @@ impl TestBuildAction {
         if self.workspace {
             expected_args.push("--workspace");
         }
+        for package in &self.packages {
+            expected_args.push("--package");
+            expected_args.push(package);
+        }
+
+        let profile_str = self.profile.as_ref().map(ToString::to_string);
         if let Some(profile) = &profile_str {
             expected_args.extend(["--profile", profile]);
         }
+
         if let Some(target) = &target_triple {
             expected_args.extend(["--target", target]);
         }

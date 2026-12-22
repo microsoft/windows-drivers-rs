@@ -74,7 +74,9 @@ Options:
       --locked
           Assert that `Cargo.lock` will remain unchanged
       --workspace
-          Pass `--workspace` flag to cargo
+          Build all members in the workspace (similar to cargo's `--workspace` flag)
+  -p, --package <PACKAGE_NAME>
+          Packages to build (similar to cargo's `--package` flag)
   -h, --help
           Print help (see more with '--help')
 
