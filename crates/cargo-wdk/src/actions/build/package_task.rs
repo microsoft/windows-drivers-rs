@@ -254,15 +254,12 @@ impl<'a> PackageTask<'a> {
     pub fn run(&self) -> Result<(), PackageTaskError> {
         self.check_inx_exists()?;
         if self.fs.exists(&self.dest_root_package_folder) {
-            debug!("Removing existing package folder");
+            debug!("Removing existing driver package folder");
             self.fs.remove_dir_all(&self.dest_root_package_folder)?;
         }
-        debug!("Creating package folder");
+        debug!("Creating driver package folder");
         self.fs.create_dir(&self.dest_root_package_folder)?;
-        info!(
-            "Copying files to package folder: {}",
-            self.dest_root_package_folder.to_string_lossy()
-        );
+        info!("Copying files to driver package folder");
         self.copy(
             &self.src_driver_binary_file_path,
             &self.dest_driver_binary_path,
@@ -273,6 +270,10 @@ impl<'a> PackageTask<'a> {
         self.run_inf2cat()?;
         self.run_infverif()?;
         self.sign_and_verify()?;
+        info!(
+            "Driver package created at: {}",
+            self.dest_root_package_folder.display()
+        );
         Ok(())
     }
 

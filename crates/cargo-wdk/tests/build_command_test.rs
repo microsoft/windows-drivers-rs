@@ -548,7 +548,11 @@ mod sign_mode {
             // Rebuild with signing off (no clean in between). The package
             // folder is reassembled fresh, so the stale cert must
             // not be present.
-            run_build_cmd(&project_path, Some(&["--sign-mode", "off"]), None);
+            let stderr = run_build_cmd(&project_path, Some(&["--sign-mode", "off", "-v"]), None);
+            assert!(
+                stderr.contains("Removing existing driver package folder"),
+                "expected debug log for removing existing driver package folder; stderr:\n{stderr}"
+            );
             assert!(
                 !cert_in_package.exists(),
                 "stale cert must be removed after rebuilding with --sign-mode=off, but found {}",
@@ -968,7 +972,34 @@ fn clean_build_and_verify_project(
         };
         let stderr = run_build_cmd(&project_path, cmd_args, env_overrides);
 
+        let target_triple = target_arch_for_verification.and_then(to_target_triple);
+        let mut expected_package_dir = Path::new(&project_path).join("target");
+        if let Some(triple) = target_triple {
+            expected_package_dir = expected_package_dir.join(triple);
+        }
+        let expected_package_dir = std::path::absolute(
+            expected_package_dir
+                .join(profile.unwrap_or("debug"))
+                .join(format!("{}_package", driver_name.replace('-', "_"))),
+        )
+        .expect("path to driver package must be absolute");
+
         assert!(stderr.contains(&format!("Packaging driver {driver_name}")));
+        assert!(
+            stderr
+                .lines()
+                .any(|line| line.ends_with("Copying files to driver package folder")),
+            "expected 'Copying files to driver package folder' without trailing path; \
+             stderr:\n{stderr}"
+        );
+        assert!(
+            stderr.contains(&format!(
+                "Driver package created at: {}",
+                expected_package_dir.display()
+            )),
+            "expected 'Driver package created at: {}' in output; stderr:\n{stderr}",
+            expected_package_dir.display()
+        );
         assert!(stderr.contains(&format!("Finished packaging driver {driver_name}")));
 
         let driver_binary_extension = match driver_type {
@@ -976,8 +1007,6 @@ fn clean_build_and_verify_project(
             "umdf" => "dll",
             _ => panic!("Unsupported driver type: {driver_type}"),
         };
-
-        let target_triple = target_arch_for_verification.and_then(to_target_triple);
 
         verify_driver_package_files(
             &project_path,
