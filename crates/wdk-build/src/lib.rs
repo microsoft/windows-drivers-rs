@@ -2140,6 +2140,31 @@ mod tests {
 "#,
             );
         }
+
+        #[test]
+        fn umdf_hid() {
+            let config = Config {
+                wdk_content_root: PathBuf::from(r"C:\Program Files (x86)\Windows Kits\10"),
+                driver_config: DriverConfig::Umdf(UmdfConfig {
+                    umdf_version_major: 2,
+                    target_umdf_version_minor: 33,
+                    minimum_umdf_version_minor: None,
+                }),
+                cpu_architecture: CpuArchitecture::Amd64,
+            };
+
+            assert_eq!(
+                with_env(&[("Version_Number", Some("10.0.26100.0"))], || config
+                    .bindgen_header_contents([ApiSubset::Hid]))
+                .unwrap(),
+                r#"#include "hidclass.h"
+#include "hidsdi.h"
+#include "hidpi.h"
+#include "vhf.h"
+#include "C:/Program Files (x86)/Windows Kits/10/Include/10.0.26100.0/km/hidport.h"
+"#,
+            );
+        }
     }
     mod compute_wdffunctions_symbol_name {
         use super::*;
