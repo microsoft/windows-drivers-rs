@@ -887,13 +887,12 @@ impl Config {
             }
             DriverConfig::Umdf(_) => {
                 let hidports_path = self.kernel_mode_include_path()?.join("hidport.h");
-                let hidports_path =
-                    absolute(hidports_path)
-                        .unwrap()
-                        .to_string_lossy()
-                        .replace('\\', "/");
+                let hidports_path = absolute(hidports_path)
+                    .unwrap()
+                    .to_string_lossy()
+                    .replace('\\', "/");
 
-                headers.push(hidports_path.into());
+                headers.push(hidports_path);
             }
         }
 
