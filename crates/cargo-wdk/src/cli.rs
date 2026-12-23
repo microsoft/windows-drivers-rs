@@ -39,6 +39,23 @@ pub enum SignModeArg {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PassthroughArgs(pub Vec<String>);
 
+/// Target CPU architecture
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum TargetArchArg {
+    #[value(alias = "x64")]
+    Amd64,
+    Arm64,
+}
+
+impl From<TargetArchArg> for CpuArchitecture {
+    fn from(value: TargetArchArg) -> Self {
+        match value {
+            TargetArchArg::Amd64 => Self::Amd64,
+            TargetArchArg::Arm64 => Self::Arm64,
+        }
+    }
+}
+
 /// Platform at which the device driver is targeted.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
 #[value(rename_all = "kebab-case")]
@@ -112,13 +129,13 @@ impl NewArgs {
 #[derive(Debug, Args)]
 #[allow(clippy::struct_excessive_bools, reason = "these bools are CLI args")]
 pub struct BuildArgs {
-    /// Build artifacts with the specified profile
+    /// Cargo build profile
     #[arg(long, ignore_case = true)]
     pub profile: Option<Profile>,
 
-    /// Build for the target architecture
+    /// Target CPU architecture
     #[arg(long, ignore_case = true)]
-    pub target_arch: Option<CpuArchitecture>,
+    pub target_arch: Option<TargetArchArg>,
 
     /// Driver target platform
     #[arg(long, value_enum, ignore_case = true, default_value_t = TargetPlatformArg::Universal)]
@@ -454,7 +471,7 @@ impl Cli {
                     &BuildActionParams {
                         working_dir: Path::new("."), // Using current dir as working dir
                         profile: cli_args.profile.as_ref(),
-                        target_arch: cli_args.target_arch,
+                        target_arch: cli_args.target_arch.map(CpuArchitecture::from),
                         sign_mode,
                         inf2cat_args,
                         stampinf_args,
