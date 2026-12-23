@@ -64,9 +64,9 @@ Usage: cargo wdk build [OPTIONS]
 
 Options:
       --profile <PROFILE>
-          Build artifacts with the specified profile
+          Cargo build profile
       --target-arch <TARGET_ARCH>
-          Build for the target architecture
+          Target CPU architecture [possible values: amd64, arm64]
       --target-platform <TARGET_PLATFORM>
           Driver target platform [default: universal] [possible values: universal, desktop, windows]
       --sample
