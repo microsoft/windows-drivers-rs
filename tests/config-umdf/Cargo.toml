@@ -15,7 +15,7 @@ umdf-version-major = 2
 
 [dev-dependencies]
 wdk-macros-tests.path = "../wdk-macros-tests"
-wdk-sys = { path = "../../crates/wdk-sys", features = ["hid", "test-stubs"] }
+wdk-sys = { features = ["hid", "test-stubs"], path = "../../crates/wdk-sys" }
 
 [features]
 nightly = ["wdk-sys/nightly"]
