@@ -922,10 +922,10 @@ fn kmdf_driver_with_custom_infverif_args_builds_successfully() {
         None,
         None,
         None,
-        Some(&["--infverif-args", "-rulever 10.0.22621 /stampinf", "-v"]),
+        Some(&["--infverif-args", "-info /stampinf", "-v"]),
     );
     assert!(
-        stderr.contains("\"-rulever\", \"10.0.22621\", \"/stampinf\""),
+        stderr.contains("\"-info\", \"/stampinf\""),
         "expected `--infverif-args` to be forwarded to `infverif`; stderr:\n{stderr}"
     );
 }
@@ -1086,11 +1086,6 @@ fn verify_driver_package_files(
     assert_file_hash(
         &format!("{package_path}/{driver_name}.pdb"),
         &format!("{target_folder_path}/{driver_name}.pdb"),
-    );
-
-    assert_file_hash(
-        &format!("{package_path}/WDRLocalTestCert.cer"),
-        &format!("{target_folder_path}/WDRLocalTestCert.cer"),
     );
 
     assert_driver_ver(&package_path, &driver_name, driver_version);

@@ -80,17 +80,17 @@ Options:
 
 Driver Signing:
       --sign-mode <SIGN_MODE>  Signing mode [default: test] [possible values: off, test]
-      --signtool-args <ARGS>   Custom arguments to pass to `signtool sign` when signing the driver binary and the catalog file, e.g. `--signtool-args '/fd SHA512 /n "CN=WDRLocalTestCert, O=Foo"'`
+      --signtool-args <ARGS>   Custom arguments to pass to `signtool sign` when signing the driver binary and the catalog file, e.g. `--signtool-args "/fd SHA512 /n 'CN=WDRLocalTestCert, O=Foo'"`
       --verify-signature       Verify the signatures of the driver binary and catalog file after signing
 
 Inf2Cat Options:
-      --inf2cat-args <ARGS>  Custom arguments to pass to `inf2cat` when generating the catalog file, e.g. `--inf2cat-args '/os:10_x64,10_GE_X64 /uselocaltime'`
+      --inf2cat-args <ARGS>  Custom arguments to pass to `inf2cat` when generating the catalog file, e.g. `--inf2cat-args "/os:10_x64,10_GE_X64 /uselocaltime"`
 
 Stampinf Options:
-      --stampinf-args <ARGS>  Custom arguments to pass to `stampinf` when generating the INF file, e.g. `--stampinf-args '-d 01/01/2026 -v 1.2.3.4 -p "Contoso Ltd"'`
+      --stampinf-args <ARGS>  Custom arguments to pass to `stampinf` when generating the INF file, e.g. `--stampinf-args "-d 01/01/2026 -v 1.2.3.4 -p 'Contoso Ltd'"`
 
 InfVerif Options:
-      --infverif-args <ARGS>       Custom arguments to pass to `infverif` when validating the INF, e.g. `--infverif-args '/rulever 10.0.22621 /info'`
+      --infverif-args <ARGS>       Custom arguments to pass to `infverif` when validating the INF, e.g. `--infverif-args "/provider 'Contoso Ltd' /info"`
 
 Feature Selection:
       --all-features         Activate all available features
@@ -162,7 +162,7 @@ The following table shows how to do it for each tool:
 | Tool     | Override Arg      | Example                                                           | Disallowed Tool Args                              | Remarks |
 |----------|-------------------|-------------------------------------------------------------------|---------------------------------------------------|---------|
 | inf2cat  | `--inf2cat-args`  | `cargo wdk build --inf2cat-args /os:10_VB_X64,10_CO_X64`          | `/driver` (or its alias `/drv`)                   |         |
-| infverif | `--infverif-args` | `cargo wdk build --infverif-args "/rulever 10.0.22621 /stampinf"` | `/h`, `/w`, `/u`, `[file paths]`                  |         |
+| infverif | `--infverif-args` | `cargo wdk build --infverif-args "/provider 'Contoso Ltd' /info"` | `/h`, `/w`, `/u`, `[file paths]`                  |         |
 | signtool | `--signtool-args` | `cargo wdk build --signtool-args "/fd SHA384 /f cert.pfx"`        | `[command]` (always set to `sign`), `[file name]` |   `--signtool-args` cannot be used with `--sign-mode=off`. When `--signtool-args` is used, `build` skips generating the test cert `WDRLocalTestCert`.|
 | stampinf | `--stampinf-args` | `cargo wdk build --stampinf-args "-d 01/01/2026"`                 | `-f`, `-a`, `-c`, `-k`, `-u`                      |         |
 
