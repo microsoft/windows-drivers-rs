@@ -1301,8 +1301,11 @@ impl Config {
             println!("cargo::rustc-cdylib-link-arg=/OPT:REF,ICF");
 
             // Enable "Forced Integrity Checking" to prevent non-signed binaries
-            // from loading
-            println!("cargo::rustc-cdylib-link-arg=/INTEGRITYCHECK");
+            // from loading. User-mode binaries with it only load if they are
+            // signed by Microsoft, which UMDF drivers do not have to be
+            if !matches!(self.driver_config, DriverConfig::Umdf(_)) {
+                println!("cargo::rustc-cdylib-link-arg=/INTEGRITYCHECK");
+            }
 
             // Disable Manifest File Generation
             println!("cargo::rustc-cdylib-link-arg=/MANIFEST:NO");
