@@ -180,12 +180,15 @@ mod tests {
     use mockall_double::double;
 
     use super::{CleanAction, error::CleanActionError};
-    use crate::providers::{
-        error::{CommandError, FileError},
-        fs::DirEntryInfo,
-    };
     #[double]
     use crate::providers::{exec::CommandExec, fs::Fs};
+    use crate::{
+        args::StringArg,
+        providers::{
+            error::{CommandError, FileError},
+            fs::DirEntryInfo,
+        },
+    };
 
     fn ok_output() -> Output {
         Output {
@@ -231,7 +234,7 @@ mod tests {
         exec.expect_run()
             .withf(move |command, args, _env, working_dir| {
                 command.as_ref() == Path::new(&expected_cargo)
-                    && args == ["clean"]
+                    && args == [StringArg::Plain("clean".to_string())]
                     && *working_dir == Some(dir.as_path())
             })
             .returning(move |_, _, _, _| {

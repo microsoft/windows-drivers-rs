@@ -155,6 +155,7 @@ mod tests {
     use super::*;
     use crate::{
         actions::build::Profile,
+        args::StringArg,
         providers::{error::CommandError, exec::MockCommandExec},
     };
 
@@ -226,17 +227,20 @@ mod tests {
         let profile = Profile::Release;
         let target_arch = CpuArchitecture::Amd64;
         let features = Features::default();
-        let expected_args = vec![
-            "build".to_string(),
-            "--message-format=json-render-diagnostics".to_string(),
-            "--manifest-path".to_string(),
-            manifest_path_string,
-            "--workspace".to_string(),
-            "--profile".to_string(),
-            "release".to_string(),
-            "--target".to_string(),
-            "x86_64-pc-windows-msvc".to_string(),
-        ];
+        let expected_args: Vec<StringArg> = [
+            "build",
+            "--message-format=json-render-diagnostics",
+            "--manifest-path",
+            &manifest_path_string,
+            "--workspace",
+            "--profile",
+            "release",
+            "--target",
+            "x86_64-pc-windows-msvc",
+        ]
+        .into_iter()
+        .map(|arg| StringArg::Plain(arg.to_string()))
+        .collect();
         let expected_working_dir = working_dir.clone();
         let mut expected_stdout = br#"{"reason":"build-finished","success":true}"#.to_vec();
         expected_stdout.push(b'\n');
@@ -247,11 +251,7 @@ mod tests {
             std::env::var_os("CARGO").expect("`CARGO` environment variable must be set");
         mock.expect_run()
             .withf(move |command, args, _env, working_dir_opt| {
-                let matches_args = args.len() == expected_args.len()
-                    && args
-                        .iter()
-                        .zip(expected_args.iter())
-                        .all(|(actual, expected)| actual == expected);
+                let matches_args = args == expected_args;
                 let working_dir = working_dir_opt
                     .expect("working directory must be provided when running cargo build");
                 let matches_working_dir = working_dir == expected_working_dir.as_path();
@@ -381,7 +381,8 @@ mod tests {
         let expected_cargo = std::env::var_os("CARGO").expect("run tests through cargo test");
         mock.expect_run()
             .withf(move |command, args, _env, _wd| {
-                command.as_ref() == Path::new(&expected_cargo) && args.contains(&"--locked")
+                command.as_ref() == Path::new(&expected_cargo)
+                    && args.contains(&StringArg::Plain("--locked".to_string()))
             })
             .once()
             .return_once(move |_, _, _, _| {
@@ -417,7 +418,8 @@ mod tests {
         let expected_cargo = std::env::var_os("CARGO").expect("run tests through cargo test");
         mock.expect_run()
             .withf(move |command, args, _env, _wd| {
-                command.as_ref() == Path::new(&expected_cargo) && args.contains(&"--workspace")
+                command.as_ref() == Path::new(&expected_cargo)
+                    && args.contains(&StringArg::Plain("--workspace".to_string()))
             })
             .once()
             .return_once(move |_, _, _, _| {
@@ -458,10 +460,14 @@ mod tests {
         mock.expect_run()
             .withf(move |command, args, _env, _working_dir_opt| {
                 command.as_ref() == Path::new(&expected_cargo)
-                    && args.contains(&"--all-features")
-                    && args.contains(&"--no-default-features")
-                    && args.windows(2).any(|w| w == ["--features", "foo"])
-                    && args.windows(2).any(|w| w == ["--features", "bar"])
+                    && args.contains(&StringArg::Plain("--all-features".to_string()))
+                    && args.contains(&StringArg::Plain("--no-default-features".to_string()))
+                    && args.windows(2).any(|w| {
+                        w == ["--features", "foo"].map(|arg| StringArg::Plain(arg.to_string()))
+                    })
+                    && args.windows(2).any(|w| {
+                        w == ["--features", "bar"].map(|arg| StringArg::Plain(arg.to_string()))
+                    })
             })
             .once()
             .return_once(move |_, _, _, _| {
