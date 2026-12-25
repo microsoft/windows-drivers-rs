@@ -776,12 +776,12 @@ mod signtool_args {
     fn wdm_driver_verbose_build_redacts_signtool_password() {
         let driver = "wdm-driver";
         let project_path = format!("tests/{driver}");
-        let secret = "DummySignToolPassword123";
+        let password = "DummySignToolPassword123";
         with_mutex(&project_path, || {
             setup_wdk_tool_path();
             run_clean_cmd(&project_path);
 
-            let signtool_args = format!("/f nonexistent.pfx /p {secret} /fd SHA256");
+            let signtool_args = format!("/f nonexistent.pfx /p {password} /fd SHA256");
             let mut cmd = create_cargo_wdk_cmd(
                 "build",
                 Some(&["-v", "--signtool-args", &signtool_args]),
@@ -812,11 +812,11 @@ mod signtool_args {
                 "expected redacted password in signtool failure error; stderr:\n{stderr}"
             );
             assert!(
-                !stderr.contains(secret),
+                !stderr.contains(password),
                 "password leaked into stderr:\n{stderr}"
             );
             assert!(
-                !stdout.contains(secret),
+                !stdout.contains(password),
                 "password leaked into stdout:\n{stdout}"
             );
         });

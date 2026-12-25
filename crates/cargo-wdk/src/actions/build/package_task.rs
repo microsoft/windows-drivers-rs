@@ -1246,7 +1246,7 @@ mod tests {
                 StringArg::Plain("/f".to_string()),
                 StringArg::Plain("C:/certs/my.pfx".to_string()),
                 StringArg::Plain("/p".to_string()),
-                StringArg::Sensitive(SensitiveString::new("secret")),
+                StringArg::Sensitive(SensitiveString::new("MyPassword123")),
                 StringArg::Plain("C:/pkg/driver.sys".to_string()),
             ]);
             let wdk_build = WdkBuild::default();
@@ -1259,7 +1259,7 @@ mod tests {
                 StringArg::Plain("/f".to_string()),
                 StringArg::Plain("C:/certs/my.pfx".to_string()),
                 StringArg::Plain("/p".to_string()),
-                StringArg::Sensitive(SensitiveString::new("secret")),
+                StringArg::Sensitive(SensitiveString::new("MyPassword123")),
             ];
             task.run_signtool_sign(Path::new("C:/pkg/driver.sys"), &signtool_args)
                 .expect("signing should succeed");

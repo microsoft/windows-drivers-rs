@@ -51,7 +51,7 @@ impl CommandExec {
 
         cmd.args(args.iter().map(|arg| match arg {
             StringArg::Plain(s) => s.as_str(),
-            StringArg::Sensitive(secret) => secret.unredacted(),
+            StringArg::Sensitive(s) => s.unredacted(),
         }));
 
         if let Some(env) = env_vars {
@@ -121,7 +121,7 @@ mod tests {
                 "cargo_wdk_nonexistent_command_xyz",
                 &[
                     StringArg::Plain("--password".to_string()),
-                    StringArg::Sensitive(SensitiveString::new("supersecret")),
+                    StringArg::Sensitive(SensitiveString::new("MyPassword123")),
                 ],
                 None,
                 None,
@@ -133,8 +133,8 @@ mod tests {
             "expected redaction placeholder in error, got: {msg}"
         );
         assert!(
-            !msg.contains("supersecret"),
-            "secret value leaked into error output: {msg}"
+            !msg.contains("MyPassword123"),
+            "sensitive value leaked into error output: {msg}"
         );
         assert!(
             msg.contains("--password"),
@@ -152,7 +152,7 @@ mod tests {
                     StringArg::Plain("/D".to_string()),
                     StringArg::Plain("/C".to_string()),
                     StringArg::Plain("echo".to_string()),
-                    StringArg::Sensitive(SensitiveString::new("supersecret")),
+                    StringArg::Sensitive(SensitiveString::new("MyPassword123")),
                 ],
                 None,
                 None,
@@ -160,7 +160,7 @@ mod tests {
             .expect("cmd.exe echo should succeed");
         assert_eq!(
             String::from_utf8_lossy(&output.stdout).trim(),
-            "supersecret"
+            "MyPassword123"
         );
     }
 }

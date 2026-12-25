@@ -700,11 +700,11 @@ mod tests {
         #[test]
         fn signtool_args_wraps_password_and_redacts_debug_output() {
             for flag in ["/p", "-p", "/P", "-P"] {
-                let raw = format!("/f cert.pfx {flag} TopSecret123 /fd SHA256");
+                let raw = format!("/f cert.pfx {flag} MyPassword123 /fd SHA256");
                 let args = parse_build_args(&["--signtool-args", &raw]).expect("args should parse");
                 let args_debug = format!("{args:?}");
                 assert!(
-                    !args_debug.contains("TopSecret123"),
+                    !args_debug.contains("MyPassword123"),
                     "password leaked in BuildArgs Debug for flag {flag}: {args_debug}"
                 );
                 assert!(
@@ -721,7 +721,7 @@ mod tests {
                             StringArg::Plain("/f".to_string()),
                             StringArg::Plain("cert.pfx".to_string()),
                             StringArg::Plain(flag.to_string()),
-                            StringArg::Sensitive(SensitiveString::new("TopSecret123")),
+                            StringArg::Sensitive(SensitiveString::new("MyPassword123")),
                             StringArg::Plain("/fd".to_string()),
                             StringArg::Plain("SHA256".to_string()),
                         ]),
@@ -730,7 +730,7 @@ mod tests {
 
                 let sign_mode_debug = format!("{sign_mode:?}");
                 assert!(
-                    !sign_mode_debug.contains("TopSecret123"),
+                    !sign_mode_debug.contains("MyPassword123"),
                     "password leaked in SignMode Debug for flag {flag}: {sign_mode_debug}"
                 );
                 assert!(
@@ -744,13 +744,13 @@ mod tests {
         fn signtool_args_parse_error_does_not_echo_raw_input() {
             let err = parse_build_args(&[
                 "--signtool-args",
-                "/f cert.pfx /p TopSecret123 /n \"unterminated",
+                "/f cert.pfx /p MyPassword123 /n \"unterminated",
             ])
             .expect_err("unterminated quote should fail to parse");
             assert_eq!(err.kind(), clap::error::ErrorKind::ValueValidation);
             let msg = err.to_string();
             assert!(
-                !msg.contains("TopSecret123"),
+                !msg.contains("MyPassword123"),
                 "password leaked in parse error: {msg}"
             );
             assert!(
@@ -771,7 +771,7 @@ mod tests {
         fn signtool_args_invalid_utf8_does_not_echo_raw_input() {
             use std::{ffi::OsString, os::windows::ffi::OsStringExt};
 
-            let mut invalid = OsString::from("/p TopSecret123 ");
+            let mut invalid = OsString::from("/p MyPassword123 ");
             invalid.push(OsString::from_wide(&[0xD800]));
             let err = Cli::try_parse_from([
                 OsString::from("cargo"),
@@ -784,7 +784,7 @@ mod tests {
             assert_eq!(err.kind(), clap::error::ErrorKind::InvalidUtf8);
             let msg = err.to_string();
             assert!(
-                !msg.contains("TopSecret123"),
+                !msg.contains("MyPassword123"),
                 "password leaked in invalid UTF-8 error: {msg}"
             );
         }
@@ -1023,7 +1023,7 @@ mod tests {
         #[test]
         fn parses_hyphen_and_slash_prefixed_sensitive_flags_case_insensitively() {
             for flag in ["/p", "-p", "/P", "-P"] {
-                let raw = format!("/f cert.pfx {flag} \"my secret\" /fd SHA256");
+                let raw = format!("/f cert.pfx {flag} \"my password\" /fd SHA256");
                 let parsed = parse(&raw, &["p"]).expect("should parse");
                 assert_eq!(
                     parsed.0,
@@ -1031,7 +1031,7 @@ mod tests {
                         StringArg::Plain("/f".to_string()),
                         StringArg::Plain("cert.pfx".to_string()),
                         StringArg::Plain(flag.to_string()),
-                        StringArg::Sensitive(SensitiveString::new("my secret")),
+                        StringArg::Sensitive(SensitiveString::new("my password")),
                         StringArg::Plain("/fd".to_string()),
                         StringArg::Plain("SHA256".to_string()),
                     ]
@@ -1055,13 +1055,13 @@ mod tests {
 
         #[test]
         fn redacts_consecutive_sensitive_flags_correctly() {
-            let parsed = parse("/p /p secret /fd SHA256", &["p"]).expect("should parse");
+            let parsed = parse("/p /p MyPassword123 /fd SHA256", &["p"]).expect("should parse");
             assert_eq!(
                 parsed.0,
                 vec![
                     StringArg::Plain("/p".to_string()),
                     StringArg::Sensitive(SensitiveString::new("/p")),
-                    StringArg::Sensitive(SensitiveString::new("secret")),
+                    StringArg::Sensitive(SensitiveString::new("MyPassword123")),
                     StringArg::Plain("/fd".to_string()),
                     StringArg::Plain("SHA256".to_string()),
                 ]

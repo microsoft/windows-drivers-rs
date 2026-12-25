@@ -5,8 +5,8 @@
 
 use std::fmt;
 
-/// A string wrapper for sensitive values (such as passwords) whose `Debug` and
-/// `Display` implementations print [`Self::REDACTED_STR`] instead of the inner
+/// A wrapper for sensitive values (such as passwords) whose `Debug` and
+/// `Display` implementations print a redacted value instead of the inner
 /// value.
 #[derive(Clone, PartialEq, Eq)]
 pub struct SensitiveString(String);
@@ -42,7 +42,7 @@ impl fmt::Display for SensitiveString {
 /// String argument that can be either plain text or sensitive
 #[derive(Clone, PartialEq, Eq)]
 pub enum StringArg {
-    /// A regular argument that can be logged verbatim.
+    /// A plaintext argument that can be logged verbatim.
     Plain(String),
     /// A sensitive argument that must be redacted in logs and errors.
     Sensitive(SensitiveString),
@@ -78,21 +78,21 @@ mod tests {
 
     #[test]
     fn sensitive_string_debug_and_display_redact_inner_value() {
-        let sensitive = SensitiveString::new("TopSecret123");
+        let sensitive = SensitiveString::new("MyPassword123");
         let debug_formatted = format!("{sensitive:?}");
         let display_formatted = format!("{sensitive}");
 
         assert_eq!(debug_formatted, r#""<redacted>""#);
         assert_eq!(display_formatted, "<redacted>");
-        assert!(!debug_formatted.contains("TopSecret123"));
-        assert!(!display_formatted.contains("TopSecret123"));
-        assert_eq!(sensitive.unredacted(), "TopSecret123");
+        assert!(!debug_formatted.contains("MyPassword123"));
+        assert!(!display_formatted.contains("MyPassword123"));
+        assert_eq!(sensitive.unredacted(), "MyPassword123");
     }
 
     #[test]
     fn string_arg_debug_display_and_as_str_redact_sensitive_variant() {
         let plain = StringArg::Plain("/fd".to_string());
-        let sensitive = StringArg::Sensitive(SensitiveString::new("TopSecret123"));
+        let sensitive = StringArg::Sensitive(SensitiveString::new("MyPassword123"));
 
         assert_eq!(plain.as_str(), "/fd");
         assert_eq!(format!("{plain:?}"), r#""/fd""#);
