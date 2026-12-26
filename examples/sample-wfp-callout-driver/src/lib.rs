@@ -67,7 +67,6 @@ use wdk_sys::{
         FWPS_FIELD_ALE_AUTH_CONNECT_V4_IP_REMOTE_ADDRESS,
         FWPS_FIELD_ALE_AUTH_CONNECT_V4_IP_REMOTE_PORT,
     },
-    FWPS_FILTER_FLAG_CLEAR_ACTION_RIGHT,
     FWPS_FILTER2,
     FWPS_INCOMING_METADATA_VALUES0,
     FWPS_INCOMING_VALUES0,
@@ -549,7 +548,7 @@ extern "C" fn classify(
     _in_meta_values: *const FWPS_INCOMING_METADATA_VALUES0,
     _layer_data: *mut core::ffi::c_void,
     _classify_context: *const core::ffi::c_void,
-    filter: *const FWPS_FILTER2,
+    _filter: *const FWPS_FILTER2,
     _flow_context: UINT64,
     classify_out: *mut FWPS_CLASSIFY_OUT0,
 ) {
@@ -584,17 +583,10 @@ extern "C" fn classify(
         return;
     }
 
+    // The write right is left as the filter engine granted it: this callout
+    // made no decision, so a callout further down the chain must still be able
+    // to.
     classify_out.actionType = FWP_ACTION_CONTINUE;
-
-    // SAFETY: `filter` is provided by the filter engine and points to a valid
-    // `FWPS_FILTER2` for the duration of this callback
-    let filter_flags = unsafe { &*filter }.flags;
-
-    // The right to write an action is only surrendered when the filter asks for it,
-    // so that a callout further down the chain can still override a permit.
-    if UINT32::from(filter_flags) & FWPS_FILTER_FLAG_CLEAR_ACTION_RIGHT != 0 {
-        classify_out.rights &= !FWPS_RIGHT_ACTION_WRITE;
-    }
 }
 
 /// `notifyFn` callout function, which the filter engine invokes when a filter

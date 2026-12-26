@@ -305,7 +305,7 @@ fn file_name(data: PFLT_CALLBACK_DATA) -> Option<String> {
                 &raw mut file_name_information,
             )
         };
-    if !nt_success(ntstatus) {
+    if !nt_success(ntstatus) || file_name_information.is_null() {
         return None;
     }
 
@@ -314,10 +314,10 @@ fn file_name(data: PFLT_CALLBACK_DATA) -> Option<String> {
     let parse_ntstatus = unsafe { FltParseFileNameInformation(file_name_information) };
 
     let file_name = if nt_success(parse_ntstatus) {
-        // SAFETY: `file_name_information` was successfully initialized by
-        // `FltGetFileNameInformation` above, and remains valid until it is released
-        // below
-        let name = unsafe { *file_name_information }.Name;
+        // SAFETY: `file_name_information` is non-null, was successfully
+        // initialized by `FltGetFileNameInformation` above, and remains valid
+        // until it is released below
+        let name = unsafe { (*file_name_information).Name };
         Some(unicode_string_to_string(name))
     } else {
         None
@@ -336,9 +336,9 @@ fn file_name(data: PFLT_CALLBACK_DATA) -> Option<String> {
 /// unpaired surrogates with [`char::REPLACEMENT_CHARACTER`].
 ///
 /// This allocates through the global allocator and is therefore infallible: an
-/// allocation failure would bugcheck. A production driver should use
-/// `wdk_alloc::fallible` instead. The sample accepts the tradeoff to keep the
-/// print path simple.
+/// allocation failure would bugcheck. A production driver should allocate
+/// fallibly instead. The sample accepts the tradeoff to keep the print path
+/// simple.
 fn unicode_string_to_string(unicode_string: UNICODE_STRING) -> String {
     let number_of_slice_elements = unicode_string.Length as usize / core::mem::size_of::<WCHAR>();
 
