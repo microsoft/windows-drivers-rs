@@ -295,6 +295,93 @@ fn wdm_driver_cross_compiles_with_cli_option_successfully() {
     );
 }
 
+mod package_flag {
+    use super::*;
+
+    #[test]
+    fn selected_member_in_workspace_builds_successfully() {
+        let workspace = "tests/mixed-package-kmdf-workspace";
+
+        with_mutex(workspace, || {
+            run_clean_cmd(workspace);
+            run_build_cmd(workspace, Some(&["-p", "driver"]), None);
+
+            verify_only_driver_built(workspace);
+
+            run_clean_cmd(workspace);
+        });
+    }
+
+    #[test]
+    fn with_workspace_flag_all_members_in_workspace_build_successfully() {
+        let workspace = "tests/mixed-package-kmdf-workspace";
+
+        with_mutex(workspace, || {
+            run_clean_cmd(workspace);
+            run_build_cmd(
+                workspace,
+                Some(&["--workspace", "--package", "non_driver_crate"]),
+                None,
+            );
+
+            assert_file_exists(&format!("{workspace}/target/debug/non_driver_crate.exe"));
+            assert_file_exists(&format!("{workspace}/target/debug/driver.dll"));
+            verify_driver_package_files(workspace, "driver", "sys", None, None, None);
+            assert_package_dir_does_not_exist(workspace, "non_driver_crate", None, "debug");
+
+            run_clean_cmd(workspace);
+        });
+    }
+
+    #[test]
+    fn invoked_from_a_workspace_sibling_builds_successfully() {
+        let workspace = "tests/mixed-package-kmdf-workspace";
+
+        with_mutex(workspace, || {
+            run_clean_cmd(workspace);
+
+            run_build_cmd(
+                &format!("{workspace}/crates/non_driver_crate"),
+                Some(&["--package", "driver"]),
+                None,
+            );
+
+            verify_only_driver_built(workspace);
+
+            run_clean_cmd(workspace);
+        });
+    }
+
+    #[test]
+    fn is_rejected_for_emulated_workspace() {
+        let root = "tests/emulated-workspace";
+
+        with_mutex(root, || {
+            let mut cmd =
+                create_cargo_wdk_cmd("build", Some(&["-p", "driver_1"]), None, Some(root));
+            let result = cmd.assert().failure();
+            let stderr = String::from_utf8_lossy(&result.get_output().stderr);
+            assert!(
+                stderr.contains("--package is not supported in emulated workspaces"),
+                "{stderr}"
+            );
+        });
+    }
+
+    fn verify_only_driver_built(workspace: &str) {
+        assert_file_exists(&format!("{workspace}/target/debug/driver.dll"));
+        verify_driver_package_files(workspace, "driver", "sys", None, None, None);
+
+        // Assert non-driver is neither compiled nor packaged
+        assert!(
+            !Path::new(workspace)
+                .join("target/debug/non_driver_crate.exe")
+                .exists()
+        );
+        assert_package_dir_does_not_exist(workspace, "non_driver_crate", None, "debug");
+    }
+}
+
 #[test]
 fn emulated_workspace_builds_successfully() {
     let emulated_workspace_path = "tests/emulated-workspace";
@@ -1042,12 +1129,12 @@ fn assert_package_dir_does_not_exist(
 }
 
 fn run_build_cmd(
-    path: &str,
+    working_dir: &str,
     args: Option<&[&str]>,
     env_vars: Option<&[(&str, Option<String>)]>,
 ) -> String {
     // assert command output
-    let mut cmd = create_cargo_wdk_cmd("build", args, env_vars, Some(path));
+    let mut cmd = create_cargo_wdk_cmd("build", args, env_vars, Some(working_dir));
     let cmd_assertion = cmd.assert().success();
     let output = cmd_assertion.get_output();
 

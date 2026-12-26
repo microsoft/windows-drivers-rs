@@ -23,6 +23,8 @@ pub enum BuildActionError {
     FileIo(#[from] FileError),
     #[error(transparent)]
     PackageTask(#[from] PackageTaskError),
+    #[error("--package is not supported in emulated workspaces")]
+    PackageArgInEmulatedWorkspace,
     #[error("No valid rust projects in the current working directory: {0}")]
     NoValidRustProjectsInTheDirectory(PathBuf),
     #[error("One or more packages failed to build in the emulated workspace: {0}")]

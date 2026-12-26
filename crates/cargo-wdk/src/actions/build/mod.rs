@@ -92,6 +92,7 @@ pub struct BuildActionParams<'a> {
     pub is_sample_class: bool,
     pub locked: bool,
     pub workspace: bool,
+    pub packages: &'a [String],
     pub target_platform: TargetPlatform,
     pub features: &'a Features,
     pub verbosity_level: clap_verbosity_flag::Verbosity,
@@ -110,6 +111,7 @@ pub struct BuildAction<'a> {
     is_sample_class: bool,
     locked: bool,
     workspace: bool,
+    packages: &'a [String],
     target_platform: TargetPlatform,
     features: &'a Features,
     verbosity_level: clap_verbosity_flag::Verbosity,
@@ -162,6 +164,7 @@ impl<'a> BuildAction<'a> {
             is_sample_class: params.is_sample_class,
             locked: params.locked,
             workspace: params.workspace,
+            packages: params.packages,
             target_platform: params.target_platform,
             features: params.features,
             verbosity_level: params.verbosity_level,
@@ -186,6 +189,8 @@ impl<'a> BuildAction<'a> {
     ///   Cargo.toml, not a valid driver project/workspace.
     /// * `BuildActionError::WdkBuildConfig` - If there is an error setting up
     ///   Path for the tools or when failed to detect WDK build number.
+    /// * `BuildActionError::PackageArgInEmulatedWorkspace` - If `packages` is
+    ///   specified while building an emulated workspace.
     /// * `BuildActionError::NoValidRustProjectsInTheDirectory` - If no valid
     ///   Rust projects are found in the working directory.
     /// * `BuildActionError::OneOrMoreRustProjectsFailedToBuild` - If one or
@@ -216,7 +221,7 @@ impl<'a> BuildAction<'a> {
             return self.build_and_package(&self.working_dir);
         }
 
-        // Emulated workspaces support
+        // Emulated workspace support
         let dirs = self.fs.read_dir_entries(&self.working_dir)?;
         debug!(
             "Checking for valid Rust projects in the working directory: {}",
@@ -246,6 +251,12 @@ impl<'a> BuildAction<'a> {
             return Err(BuildActionError::NoValidRustProjectsInTheDirectory(
                 self.working_dir.clone(),
             ));
+        }
+
+        // Not supported in emulated workspace because the specified
+        // packages may not exist in all children
+        if !self.packages.is_empty() {
+            return Err(BuildActionError::PackageArgInEmulatedWorkspace);
         }
 
         info!("Building packages in {}", self.working_dir.display());
@@ -319,6 +330,7 @@ impl<'a> BuildAction<'a> {
                 target_arch: self.target_arch,
                 locked: self.locked,
                 workspace: self.workspace,
+                packages: self.packages,
                 features: self.features,
                 verbosity_level: self.verbosity_level,
             },
@@ -407,16 +419,25 @@ impl<'a> BuildAction<'a> {
         cargo_metadata: &'m CargoMetadata,
     ) -> impl Iterator<Item = Result<(&'m Package, Vec<TargetKind>, Option<PathBuf>), BuildActionError>>
     {
-        let selected_members: &[PackageId] = if self.workspace {
-            &cargo_metadata.workspace_members
+        let selected_members: Vec<&PackageId> = if self.workspace {
+            cargo_metadata.workspace_members.iter().collect()
+        } else if !self.packages.is_empty() {
+            cargo_metadata
+                .workspace_members
+                .iter()
+                .filter(|id| {
+                    let name = cargo_metadata[*id].name.as_str();
+                    self.packages.iter().any(|package| package == name)
+                })
+                .collect()
         } else {
-            &cargo_metadata.workspace_default_members
+            cargo_metadata.workspace_default_members.iter().collect()
         };
 
         build_output.filter_map(move |message| match message {
             Ok(Message::CompilerArtifact(artifact))
                 if !artifact.target.kind.contains(&TargetKind::CustomBuild) // Skip build scripts
-                    && selected_members.contains(&artifact.package_id)
+                    && selected_members.contains(&&artifact.package_id)
                     && cargo_metadata[&artifact.package_id]
                         .metadata
                         .get("wdk")
