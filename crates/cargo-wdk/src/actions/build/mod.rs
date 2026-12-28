@@ -357,10 +357,6 @@ impl<'a> BuildAction<'a> {
                 BuildActionError::CannotDetermineDriverBinary(package_name.to_string())
             })?;
 
-            let target_dir = driver_binary
-                .parent()
-                .expect("driver binary always has a parent directory");
-
             let target_arch = self.get_arch_from_pe(&driver_binary)?;
 
             let package_dir = package
@@ -373,7 +369,7 @@ impl<'a> BuildAction<'a> {
                 PackageTaskParams {
                     package_name,
                     working_dir: package_dir.as_std_path(),
-                    target_dir,
+                    driver_binary: &driver_binary,
                     target_arch: &target_arch,
                     sign_mode: self.sign_mode.clone(),
                     inf2cat_args: self.inf2cat_args.clone(),
