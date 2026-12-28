@@ -374,6 +374,9 @@ fn generate_hid(out_path: &Path, config: &Config) -> Result<(), ConfigError> {
         // Only allowlist files in the hid-specific files to avoid
         // duplicate definitions
         for header_file in config.headers(ApiSubset::Hid)? {
+            // Headers can be absolute paths containing regex metacharacters
+            // (ie. `C:/Program Files (x86)/...`)
+            let header_file = regex::escape(&header_file);
             builder = builder.allowlist_file(format!("(?i).*{header_file}.*"));
         }
 
