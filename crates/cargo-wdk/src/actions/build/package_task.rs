@@ -85,7 +85,7 @@ impl TargetPlatform {
 pub struct PackageTaskParams<'a> {
     pub package_name: &'a str,
     pub working_dir: &'a Path,
-    pub target_dir: &'a Path,
+    pub driver_binary: &'a Path,
     pub target_arch: &'a CpuArchitecture,
     pub sign_mode: SignMode,
     pub inf2cat_args: Option<Vec<StringArg>>,
@@ -148,7 +148,7 @@ impl<'a> PackageTask<'a> {
     ///
     /// # Panics
     /// * If `params.working_dir` is not absolute
-    /// * If `params.target_dir` is not absolute
+    /// * If `params.driver_binary` is not absolute
     pub fn new(
         params: PackageTaskParams<'a>,
         wdk_build: &'a WdkBuild,
@@ -162,20 +162,17 @@ impl<'a> PackageTask<'a> {
             params.working_dir.display()
         );
         assert!(
-            params.target_dir.is_absolute(),
-            "Target directory path must be absolute. Input path: {}",
-            params.target_dir.display()
+            params.driver_binary.is_absolute(),
+            "Driver binary path must be absolute. Input path: {}",
+            params.driver_binary.display()
         );
         let package_name = params.package_name.replace('-', "_");
         // src paths
-        let src_driver_binary_extension = "dll";
         let src_inx_file_path = params.working_dir.join(format!("{package_name}.inx"));
 
         // all paths inside target directory
-        let src_driver_binary_file_path = params
-            .target_dir
-            .join(format!("{package_name}.{src_driver_binary_extension}"));
-        let src_pdb_file_path = params.target_dir.join(format!("{package_name}.pdb"));
+        let src_driver_binary_file_path = params.driver_binary.to_path_buf();
+        let src_pdb_file_path = params.driver_binary.with_extension("pdb");
 
         // destination paths
         let dest_driver_binary_extension = match params.driver_model {
@@ -183,12 +180,19 @@ impl<'a> PackageTask<'a> {
             DriverConfig::Umdf(_) => "dll",
         };
 
-        let dest_root_package_folder: PathBuf =
-            params.target_dir.join(format!("{package_name}_package"));
+        let dest_root_package_folder = params
+            .driver_binary
+            .with_file_name(format!("{package_name}_package"));
         let dest_inf_file_path = dest_root_package_folder.join(format!("{package_name}.inf"));
-        let dest_driver_binary_path =
-            dest_root_package_folder.join(format!("{package_name}.{dest_driver_binary_extension}"));
-        let dest_pdb_file_path = dest_root_package_folder.join(format!("{package_name}.pdb"));
+        let dest_driver_binary_path = dest_root_package_folder
+            .join(
+                params
+                    .driver_binary
+                    .file_name()
+                    .expect("driver binary always has a file name"),
+            )
+            .with_extension(dest_driver_binary_extension);
+        let dest_pdb_file_path = dest_driver_binary_path.with_extension("pdb");
         let dest_cert_file_path =
             dest_root_package_folder.join(format!("{WDR_LOCAL_TEST_CERT}.cer"));
         let dest_cat_file_path = dest_root_package_folder.join(format!("{package_name}.cat"));
@@ -702,7 +706,7 @@ mod tests {
         let package_task_params = PackageTaskParams {
             package_name,
             working_dir: &working_dir,
-            target_dir: &target_dir,
+            driver_binary: &target_dir.join("custom_binary.dll"),
             target_arch: &arch,
             driver_model: DriverConfig::Kmdf(KmdfConfig::default()),
             sample_class: false,
@@ -733,16 +737,16 @@ mod tests {
         assert_eq!(task.src_inx_file_path, working_dir.join("test_package.inx"));
         assert_eq!(
             task.src_driver_binary_file_path,
-            target_dir.join("test_package.dll")
+            target_dir.join("custom_binary.dll")
         );
-        assert_eq!(task.src_pdb_file_path, target_dir.join("test_package.pdb"));
+        assert_eq!(task.src_pdb_file_path, target_dir.join("custom_binary.pdb"));
         assert_eq!(task.dest_root_package_folder, dest_root);
         assert_eq!(task.dest_inf_file_path, dest_root.join("test_package.inf"));
         assert_eq!(
             task.dest_driver_binary_path,
-            dest_root.join("test_package.sys")
+            dest_root.join("custom_binary.sys")
         );
-        assert_eq!(task.dest_pdb_file_path, dest_root.join("test_package.pdb"));
+        assert_eq!(task.dest_pdb_file_path, dest_root.join("custom_binary.pdb"));
         assert_eq!(
             task.dest_cert_file_path,
             dest_root.join("WDRLocalTestCert.cer")
@@ -754,18 +758,18 @@ mod tests {
     }
 
     #[test]
-    #[should_panic(expected = "Target directory path must be absolute. Input path: \
-                               ../relative/path/to/target/dir")]
-    fn new_panics_when_target_dir_is_not_absolute() {
+    #[should_panic(expected = "Driver binary path must be absolute. Input path: \
+                               ../relative/path/to/driver.dll")]
+    fn new_panics_when_driver_binary_is_not_absolute() {
         let package_name = "test_package";
         let working_dir = PathBuf::from("C:/absolute/path/to/working/dir");
-        let target_dir = PathBuf::from("../relative/path/to/target/dir");
+        let driver_binary = PathBuf::from("../relative/path/to/driver.dll");
         let arch = CpuArchitecture::Amd64;
 
         let package_task_params = PackageTaskParams {
             package_name,
             working_dir: &working_dir,
-            target_dir: &target_dir,
+            driver_binary: &driver_binary,
             target_arch: &arch,
             driver_model: DriverConfig::Kmdf(KmdfConfig::default()),
             sample_class: false,
@@ -798,7 +802,7 @@ mod tests {
         let package_task_params = PackageTaskParams {
             package_name,
             working_dir: &working_dir,
-            target_dir: &target_dir,
+            driver_binary: &target_dir.join("driver.dll"),
             target_arch: &arch,
             driver_model: DriverConfig::Kmdf(KmdfConfig::default()),
             sample_class: false,
@@ -840,7 +844,7 @@ mod tests {
                     let params = PackageTaskParams {
                         package_name,
                         working_dir: &working_dir,
-                        target_dir: &target_dir,
+                        driver_binary: &target_dir.join("driver.dll"),
                         target_arch: &arch,
                         driver_model: DriverConfig::Kmdf(KmdfConfig::default()),
                         sample_class: false,
@@ -904,7 +908,7 @@ mod tests {
         let params = PackageTaskParams {
             package_name: "driver",
             working_dir: &working_dir,
-            target_dir: &target_dir,
+            driver_binary: &target_dir.join("driver.dll"),
             target_arch: &arch,
             driver_model: DriverConfig::Kmdf(KmdfConfig::default()),
             sample_class: false,
@@ -1043,7 +1047,7 @@ mod tests {
         let params = PackageTaskParams {
             package_name: "driver",
             working_dir: &working_dir,
-            target_dir: &target_dir,
+            driver_binary: &target_dir.join("driver.dll"),
             target_arch: &arch,
             driver_model: DriverConfig::Kmdf(KmdfConfig::default()),
             sample_class: false,
@@ -1090,7 +1094,7 @@ mod tests {
         let params = PackageTaskParams {
             package_name: "driver",
             working_dir: &working_dir,
-            target_dir: &target_dir,
+            driver_binary: &target_dir.join("driver.dll"),
             target_arch: &arch,
             driver_model: DriverConfig::Kmdf(KmdfConfig::default()),
             sample_class: false,
@@ -1136,7 +1140,7 @@ mod tests {
         let params = PackageTaskParams {
             package_name: "driver",
             working_dir: &working_dir,
-            target_dir: &target_dir,
+            driver_binary: &target_dir.join("driver.dll"),
             target_arch: &arch,
             driver_model: DriverConfig::Kmdf(KmdfConfig::default()),
             sample_class: false,
@@ -1203,7 +1207,7 @@ mod tests {
             let params = PackageTaskParams {
                 package_name: "driver",
                 working_dir: Path::new("C:/abs/working"),
-                target_dir: Path::new("C:/abs/target"),
+                driver_binary: Path::new("C:/abs/target/driver.dll"),
                 target_arch: arch,
                 driver_model: DriverConfig::Kmdf(KmdfConfig::default()),
                 sample_class: false,
@@ -1327,7 +1331,7 @@ mod tests {
             let params = PackageTaskParams {
                 package_name: "driver",
                 working_dir: &working_dir,
-                target_dir: &target_dir,
+                driver_binary: &target_dir.join("driver.dll"),
                 target_arch: &arch,
                 driver_model: DriverConfig::Kmdf(KmdfConfig::default()),
                 sample_class: false,
@@ -1501,7 +1505,7 @@ mod tests {
         let params = PackageTaskParams {
             package_name,
             working_dir: &working_dir,
-            target_dir: &target_dir,
+            driver_binary: &target_dir.join("driver.dll"),
             target_arch: &arch,
             driver_model,
             sample_class: false,
@@ -1580,7 +1584,7 @@ mod tests {
         let params = PackageTaskParams {
             package_name: "driver",
             working_dir: &working_dir,
-            target_dir: &target_dir,
+            driver_binary: &target_dir.join("driver.dll"),
             target_arch: &arch,
             driver_model: DriverConfig::Kmdf(KmdfConfig::default()),
             sample_class: true,
