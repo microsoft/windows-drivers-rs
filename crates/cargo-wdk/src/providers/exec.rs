@@ -49,10 +49,7 @@ impl CommandExec {
         let command = command.to_string_lossy();
         debug!("Running: {} {:?}", command, log_args);
 
-        cmd.args(args.iter().map(|arg| match arg {
-            StringArg::Plain(s) => s.as_str(),
-            StringArg::Sensitive(s) => s.unredacted(),
-        }));
+        cmd.args(args.iter().map(StringArg::unredacted));
 
         if let Some(env) = env_vars {
             for (key, value) in env {

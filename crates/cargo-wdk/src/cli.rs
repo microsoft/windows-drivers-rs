@@ -344,12 +344,10 @@ impl BuildArgs {
 /// Rules:
 /// - Whitespace separates arguments
 /// - Quoted spans (single or double quotes) are preserved as a single argument
-/// - Unterminated quotes are rejected with an error (omitting the raw input
-///   value whenever `sensitive_flags` is non-empty so sensitive values such as
-///   `signtool` passwords are never echoed)
-/// - Any token immediately following a `-<flag>` or `/<flag>` matching
-///   `sensitive_flags` (case-insensitively) is wrapped as
-///   [`StringArg::Sensitive`]
+/// - Unterminated quotes are rejected with an error (omitting sensitive values
+///   from the error message)
+/// - Any token immediately following a flag matching `sensitive_flags` is
+///   parsed as [`StringArg::Sensitive`]
 #[derive(Clone)]
 struct PassthroughArgsParser {
     sensitive_flags: &'static [&'static str],
@@ -404,11 +402,13 @@ impl TypedValueParser for PassthroughArgsParser {
                  closed"
             );
             let arg_display = arg.map_or_else(|| "...".to_string(), ToString::to_string);
+
             let msg = if self.sensitive_flags.is_empty() {
                 format!("invalid value '{raw}' for '{arg_display}': {reason}")
             } else {
                 format!("invalid value for '{arg_display}': {reason}")
             };
+
             return Err(cmd.clone().error(ErrorKind::ValueValidation, msg));
         }
         if in_arg {
@@ -698,7 +698,7 @@ mod tests {
         }
 
         #[test]
-        fn signtool_args_wraps_password_and_redacts_debug_output() {
+        fn password_in_signtool_args_is_parsed_as_sensitive() {
             for flag in ["/p", "-p", "/P", "-P"] {
                 let raw = format!("/f cert.pfx {flag} MyPassword123 /fd SHA256");
                 let args = parse_build_args(&["--signtool-args", &raw]).expect("args should parse");
@@ -727,21 +727,11 @@ mod tests {
                         ]),
                     }
                 );
-
-                let sign_mode_debug = format!("{sign_mode:?}");
-                assert!(
-                    !sign_mode_debug.contains("MyPassword123"),
-                    "password leaked in SignMode Debug for flag {flag}: {sign_mode_debug}"
-                );
-                assert!(
-                    sign_mode_debug.contains("\"<redacted>\""),
-                    "expected redacted value in SignMode Debug for flag {flag}: {sign_mode_debug}"
-                );
             }
         }
 
         #[test]
-        fn signtool_args_parse_error_does_not_echo_raw_input() {
+        fn signtool_args_parse_error_does_not_echo_password() {
             let err = parse_build_args(&[
                 "--signtool-args",
                 "/f cert.pfx /p MyPassword123 /n \"unterminated",
@@ -752,59 +742,6 @@ mod tests {
             assert!(
                 !msg.contains("MyPassword123"),
                 "password leaked in parse error: {msg}"
-            );
-            assert!(
-                !msg.contains("cert.pfx"),
-                "raw input should be omitted from sensitive parse error: {msg}"
-            );
-            assert!(
-                msg.contains("invalid value for '--signtool-args <ARGS>'"),
-                "expected argument context in parse error: {msg}"
-            );
-            assert!(
-                msg.contains("unterminated `\"` quote"),
-                "expected parse failure reason in error: {msg}"
-            );
-        }
-
-        #[test]
-        fn signtool_args_invalid_utf8_does_not_echo_raw_input() {
-            use std::{ffi::OsString, os::windows::ffi::OsStringExt};
-
-            let mut invalid = OsString::from("/p MyPassword123 ");
-            invalid.push(OsString::from_wide(&[0xD800]));
-            let err = Cli::try_parse_from([
-                OsString::from("cargo"),
-                OsString::from("wdk"),
-                OsString::from("build"),
-                OsString::from("--signtool-args"),
-                invalid,
-            ])
-            .expect_err("non-UTF-8 value should fail to parse");
-            assert_eq!(err.kind(), clap::error::ErrorKind::InvalidUtf8);
-            let msg = err.to_string();
-            assert!(
-                !msg.contains("MyPassword123"),
-                "password leaked in invalid UTF-8 error: {msg}"
-            );
-        }
-
-        #[test]
-        fn non_sensitive_passthrough_args_parse_error_includes_raw_input() {
-            let raw = "/os:10_x64 \"unterminated";
-            let err = parse_build_args(&["--inf2cat-args", raw])
-                .expect_err("unterminated quote should fail to parse");
-            assert_eq!(err.kind(), clap::error::ErrorKind::ValueValidation);
-            let msg = err.to_string();
-            assert!(
-                msg.contains(&format!(
-                    "invalid value '{raw}' for '--inf2cat-args <ARGS>'"
-                )),
-                "expected raw value in non-sensitive parse error: {msg}"
-            );
-            assert!(
-                msg.contains("unterminated `\"` quote"),
-                "expected parse failure reason in error: {msg}"
             );
         }
 

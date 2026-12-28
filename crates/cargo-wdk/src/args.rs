@@ -49,13 +49,22 @@ pub enum StringArg {
 }
 
 impl StringArg {
-    /// Returns the plain string or [`SensitiveString::REDACTED_STR`] for
+    /// Returns the plain string or the redacted string for
     /// sensitive arguments.
     #[must_use]
     pub fn as_str(&self) -> &str {
         match self {
             Self::Plain(s) => s,
             Self::Sensitive(_) => SensitiveString::REDACTED_STR,
+        }
+    }
+
+    /// Returns the unredacted inner string.
+    #[must_use]
+    pub fn unredacted(&self) -> &str {
+        match self {
+            Self::Plain(s) => s.as_str(),
+            Self::Sensitive(s) => s.unredacted(),
         }
     }
 }
@@ -95,9 +104,11 @@ mod tests {
         let sensitive = StringArg::Sensitive(SensitiveString::new("MyPassword123"));
 
         assert_eq!(plain.as_str(), "/fd");
+        assert_eq!(plain.unredacted(), "/fd");
         assert_eq!(format!("{plain:?}"), r#""/fd""#);
         assert_eq!(format!("{plain}"), "/fd");
         assert_eq!(sensitive.as_str(), SensitiveString::REDACTED_STR);
+        assert_eq!(sensitive.unredacted(), "MyPassword123");
         assert_eq!(format!("{sensitive:?}"), r#""<redacted>""#);
         assert_eq!(format!("{sensitive}"), "<redacted>");
     }

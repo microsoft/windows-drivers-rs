@@ -351,12 +351,12 @@ impl<'a> PackageTask<'a> {
         let cat_file_path = format!("{}.cat", self.package_name);
         let dest_inf_file_path = self.dest_inf_file_path.to_string_lossy();
         let arch = self.arch.to_string();
-        let mut default_args: Vec<&str> = vec!["-f", &dest_inf_file_path];
+        let mut args: Vec<&str> = vec!["-f", &dest_inf_file_path];
 
         if !self.stampinf_args_contains("d") {
-            default_args.extend(["-d", "*"]);
+            args.extend(["-d", "*"]);
         }
-        default_args.extend(["-a", &arch, "-c", &cat_file_path]);
+        args.extend(["-a", &arch, "-c", &cat_file_path]);
         if self.stampinf_args_contains("v") {
             debug!("Using -v from --stampinf-args to set DriverVer");
         } else {
@@ -372,13 +372,13 @@ impl<'a> PackageTask<'a> {
                     );
                 }
                 _ => {
-                    default_args.extend(["-v", "*"]);
+                    args.extend(["-v", "*"]);
                 }
             }
         }
 
-        default_args.extend(wdf_version_flags.iter().map(String::as_str));
-        let mut args: Vec<StringArg> = default_args
+        args.extend(wdf_version_flags.iter().map(String::as_str));
+        let mut args: Vec<StringArg> = args
             .into_iter()
             .map(|s| StringArg::Plain(s.to_string()))
             .collect();
