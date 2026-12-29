@@ -27,6 +27,8 @@ cfg-if.workspace = true
 clap = { features = ["derive"], workspace = true }
 clap-cargo.workspace = true
 paste.workspace = true
+prettyplease.workspace = true
+quote.workspace = true
 regex = { features = ["unicode-case"], workspace = true }
 rustversion.workspace = true
 semver.workspace = true

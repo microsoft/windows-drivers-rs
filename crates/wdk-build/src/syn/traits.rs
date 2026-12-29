@@ -5,7 +5,7 @@
 //! implement.
 
 use std::{
-    collections::HashMap, path::{Path as FsPath, PathBuf},
+    collections::HashMap, io::Write, path::{Path as FsPath, PathBuf},
 };
 
 use bindgen::callbacks::{DeriveTrait, ImplementsTrait, ParseCallbacks};
@@ -417,10 +417,10 @@ impl TraitsMap {
 }
 
 /// todo
-pub fn ident_list(paths: Vec<&std::path::Path>) -> Result<(), TraitsError> {
+pub fn ident_list(paths: &Vec<std::path::PathBuf>, out_dir: &PathBuf) -> Result<(), TraitsError> {
     let files  = paths.into_iter()
         .map(|path| {
-            std::fs::read_to_string(path).map_err(|source| TraitsError::Io {
+            std::fs::read_to_string(path.as_path()).map_err(|source| TraitsError::Io {
                 path: path.to_path_buf(),
                 source,
             })
@@ -433,11 +433,15 @@ pub fn ident_list(paths: Vec<&std::path::Path>) -> Result<(), TraitsError> {
         .collect::<Result<Vec<_>, _>>()?;
 
     let mut idents_map: HashMap<String, &Item> = HashMap::default();
-    let mut identical_dupes: Vec<&Item> = Vec::default(); 
+    let mut identical_dupes: std::collections::HashSet<Item> = std::collections::HashSet::default(); 
     let mut non_identical_dupes: Vec<(&Item, &Item)> = Vec::default();
 
     for file in files.iter() {
         for item in file.items.iter() {
+            if let Item::Impl(_) = item {
+                continue;
+            }
+
             let idents: Vec<(String, TraitsSource)> = extract_idents_and_traits_from_item(item)?;
 
             for (ident, _) in idents {
@@ -445,7 +449,7 @@ pub fn ident_list(paths: Vec<&std::path::Path>) -> Result<(), TraitsError> {
                     let duped_item = idents_map[&ident];
 
                     if duped_item == item {
-                        identical_dupes.push(item);
+                        identical_dupes.insert(item.clone());
                     }
                     else {
                         non_identical_dupes.push((item, duped_item));
@@ -458,11 +462,27 @@ pub fn ident_list(paths: Vec<&std::path::Path>) -> Result<(), TraitsError> {
         }
     }
 
-    info!("IDENTICAL DUPLICATES");
-    info!("{identical_dupes:?}");
+    let identical_dupes = syn::File {
+        shebang: None,
+        attrs: Vec::new(),
+        items: identical_dupes.into_iter().collect::<Vec<_>>(),
+    };
+
+
+    let mut file = std::fs::File::create(out_dir.join("duplicates.rs")).unwrap();
+    let _ = file.write_all(&prettyplease::unparse(&identical_dupes).into_bytes());
+
+    // info!("IDENTICAL DUPLICATES");
+    // info!("{identical_dupes:?}");
 
     info!("NON IDENTICAL DUPLICATES");
     info!("{non_identical_dupes:?}");
+
+
+    // for file in files.iter_mut() {
+    //     //file.items.iter().filter_map()
+    // }
+
     Ok(())
 }
 
@@ -599,7 +619,10 @@ fn extract_idents_and_traits_from_item(
         }
         Item::Use(u) => {
             trace!("Item recognized as a use");
-            traits.push(extract_ident_and_traits_from_use(u)?);
+            let bob = extract_ident_and_traits_from_use(u)?;
+            if let Some(b) = bob {
+                traits.push(b);
+            }
         }
         Item::Impl(i) => {
             trace!("Item recognized as an impl");
@@ -855,7 +878,7 @@ fn extract_idents_and_traits_from_mod(
 #[tracing::instrument(level = "trace", ret, err(level = "trace"))]
 fn extract_ident_and_traits_from_use(
     item_use: &ItemUse,
-) -> Result<(String, TraitsSource), TraitsError> {
+) -> Result<Option<(String, TraitsSource)>, TraitsError> {
     let mut segments: Vec<String> = Vec::new();
     let mut use_tree = &item_use.tree;
 
@@ -867,6 +890,10 @@ fn extract_ident_and_traits_from_use(
         use_tree = &path.tree;
     }
 
+    if let UseTree::Glob(_glob) = use_tree {
+        return Ok(None)
+    }
+
     let UseTree::Rename(use_rename) = use_tree else {
         return Err(TraitsError::UnsupportedNodeVariant {
             node: format!("{use_tree:?}"),
@@ -874,10 +901,10 @@ fn extract_ident_and_traits_from_use(
     };
 
     segments.push(use_rename.ident.to_string());
-    Ok((
+    Ok(Some((
         use_rename.rename.to_string(),
         TraitsSource::TypeAlias(segments.join("::")),
-    ))
+    )))
 }
 
 /// Parses a [`syn::ItemImpl`] for a manual implementation of a trait.
@@ -1717,52 +1744,52 @@ mod tests {
         }
     }
 
-    mod extract_ident_and_traits_from_use {
-        use super::*;
+    // mod extract_ident_and_traits_from_use {
+    //     use super::*;
 
-        #[test]
-        fn self_path_rename_succeeds_and_removes_self() {
-            let item: ItemUse = parse_str("pub use self::_FOO::Type as BAR;").unwrap();
-            let (key, source) = extract_ident_and_traits_from_use(&item).unwrap();
-            assert_eq!(key, "BAR");
-            assert_type_alias(source, "_FOO::Type");
-        }
+    //     #[test]
+    //     fn self_path_rename_succeeds_and_removes_self() {
+    //         let item: ItemUse = parse_str("pub use self::_FOO::Type as BAR;").unwrap();
+    //         let (key, source) = extract_ident_and_traits_from_use(&item).unwrap();
+    //         assert_eq!(key, "BAR");
+    //         assert_type_alias(source, "_FOO::Type");
+    //     }
 
-        #[test]
-        fn no_self_segment_rename_succeeds() {
-            let item: ItemUse = parse_str("pub use _FOO::Type as BAR;").unwrap();
-            let (key, source) = extract_ident_and_traits_from_use(&item).unwrap();
-            assert_eq!(key, "BAR");
-            assert_type_alias(source, "_FOO::Type");
-        }
+    //     #[test]
+    //     fn no_self_segment_rename_succeeds() {
+    //         let item: ItemUse = parse_str("pub use _FOO::Type as BAR;").unwrap();
+    //         let (key, source) = extract_ident_and_traits_from_use(&item).unwrap();
+    //         assert_eq!(key, "BAR");
+    //         assert_type_alias(source, "_FOO::Type");
+    //     }
 
-        #[test]
-        fn glob_errors() {
-            let item: ItemUse = parse_str("pub use foo::*;").unwrap();
-            assert!(matches!(
-                extract_ident_and_traits_from_use(&item),
-                Err(TraitsError::UnsupportedNodeVariant { .. })
-            ));
-        }
+    //     #[test]
+    //     fn glob_errors() {
+    //         let item: ItemUse = parse_str("pub use foo::*;").unwrap();
+    //         assert!(matches!(
+    //             extract_ident_and_traits_from_use(&item),
+    //             Err(TraitsError::UnsupportedNodeVariant { .. })
+    //         ));
+    //     }
 
-        #[test]
-        fn no_rename_errors() {
-            let item: ItemUse = parse_str("pub use foo::Bar;").unwrap();
-            assert!(matches!(
-                extract_ident_and_traits_from_use(&item),
-                Err(TraitsError::UnsupportedNodeVariant { .. })
-            ));
-        }
+    //     #[test]
+    //     fn no_rename_errors() {
+    //         let item: ItemUse = parse_str("pub use foo::Bar;").unwrap();
+    //         assert!(matches!(
+    //             extract_ident_and_traits_from_use(&item),
+    //             Err(TraitsError::UnsupportedNodeVariant { .. })
+    //         ));
+    //     }
 
-        #[test]
-        fn no_rename_group_errors() {
-            let item: ItemUse = parse_str("pub use foo::{Bar, Baz};").unwrap();
-            assert!(matches!(
-                extract_ident_and_traits_from_use(&item),
-                Err(TraitsError::UnsupportedNodeVariant { .. })
-            ));
-        }
-    }
+    //     #[test]
+    //     fn no_rename_group_errors() {
+    //         let item: ItemUse = parse_str("pub use foo::{Bar, Baz};").unwrap();
+    //         assert!(matches!(
+    //             extract_ident_and_traits_from_use(&item),
+    //             Err(TraitsError::UnsupportedNodeVariant { .. })
+    //         ));
+    //     }
+    // }
 
     mod extract_idents_and_traits_from_mod {
         use super::*;

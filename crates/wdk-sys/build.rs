@@ -37,7 +37,7 @@ use wdk_build::{
     KmdfConfig,
     UmdfConfig,
     configure_wdk_library_build_and_then,
-    traits::TraitsMap,
+    syn::traits::TraitsMap,
 };
 
 const OUT_DIR_PLACEHOLDER: &str =
@@ -499,29 +499,14 @@ fn generate_api_subset_bindings(
         builder = builder.parse_callbacks(Box::new(callbacks.clone()));
     }
 
-    // Answers `blocklisted_type_implements_trait` for API-subset type passes
-    // by consulting the derive set parsed from the base-types source. Without
-    // this, bindgen treats every blocklisted base type as "unknown" and
-    // suppresses derives on any API-subset struct that transitively contains
-    // one — a regression of ~1,674 types vs. the single-TU build.
     if let ApiSubsetPass::Types { traits_map } = pass {
         builder = builder.parse_callbacks(Box::new(traits_map.clone()));
     }
 
-    // `regex::escape` turns path metacharacters (., \, (, )) into literal
-    // matchers. Bindgen treats blocklist patterns as anchored regex (^...$), so
-    // un-escaped metachars in Windows paths would match the wrong files. `(?i)`
-    // enables case-insensitive matching for the whole pattern. Libclang may
-    // return path casings that don't match what IncludeTracker recorded.
     for file in base_files {
         builder = builder.blocklist_file(format!("(?i){}", regex::escape(file)));
     }
 
-    // Only restrict to API-subset-owned header files for the functions pass.
-    // Types and constants are allowed to include transitively-pulled items
-    // (e.g. types from poclass.h reached via ufxproprietarycharger.h) that
-    // would otherwise be filtered out by an explicit allowlist.
-    //
     // TODO: Re-evaluate whether this allowlist is still needed now that the
     // blocklist above suppresses every base-emitted item. The allowlist
     // pre-dates the blocklist mechanism (carried over from the pre-multi-pass
@@ -668,7 +653,11 @@ pub use {api_subset_name}_constants::*;
     Ok(())
 }
 
-/// Runs the full bindgen pipeline: `generate_base_types` runs first
+/// Runs the full bindgen pipeline.
+/// 
+/// First generates base types via [`generate_base_types`], and generates a [`TraitsMap`] from the file.
+/// Then generates base constants, base functions, and wdf.rs
+// - `generate_base_types` runs first
 /// sequentially because API-subset type passes need its derive information
 /// (via `BaseDerivesCallback`) and its include set (for `blocklist_file`),
 /// then base + API-subset generators run in parallel, then aggregation.
@@ -677,7 +666,7 @@ fn bindgen_pipeline(out_path: &Path, config: &Config) -> anyhow::Result<()> {
         info_span!("generate base_types.rs").in_scope(|| generate_base_types(out_path, config))?;
 
     let traits_map = TraitsMap::from_file(&base_types_path)?;
-    let base_files = &base_files;
+    let base_files_ref = &base_files;
 
     let mut api_subset_types: Vec<(String, Vec<String>)> = Vec::new();
     thread::scope(|scope| -> anyhow::Result<()> {
@@ -715,7 +704,7 @@ fn bindgen_pipeline(out_path: &Path, config: &Config) -> anyhow::Result<()> {
                             .in_scope(|| {
                                 let discovered_type_names = generate_api_subset_bindings(
                                     out_path, config, api_subset_name, api_subset,
-                                    base_files, &ApiSubsetPass::Types { traits_map: traits_map_clone },
+                                    base_files_ref, &ApiSubsetPass::Types { traits_map: traits_map_clone },
                                 )?;
                                 Ok((api_subset_name.to_string(), discovered_type_names))
                             })
@@ -723,7 +712,6 @@ fn bindgen_pipeline(out_path: &Path, config: &Config) -> anyhow::Result<()> {
                     .expect("Scoped Thread should spawn successfully"),
             );
 
-            // Constants pass
             let current_span = Span::current();
             non_types_handles.push(
                 thread::Builder::new()
@@ -733,7 +721,7 @@ fn bindgen_pipeline(out_path: &Path, config: &Config) -> anyhow::Result<()> {
                             .in_scope(|| {
                                 generate_api_subset_bindings(
                                     out_path, config, api_subset_name, api_subset,
-                                    base_files, &ApiSubsetPass::Constants,
+                                    base_files_ref, &ApiSubsetPass::Constants,
                                 )?;
                                 Ok(())
                             })
@@ -741,7 +729,6 @@ fn bindgen_pipeline(out_path: &Path, config: &Config) -> anyhow::Result<()> {
                     .expect("Scoped Thread should spawn successfully"),
             );
 
-            // Functions pass
             let current_span = Span::current();
             non_types_handles.push(
                 thread::Builder::new()
@@ -751,7 +738,7 @@ fn bindgen_pipeline(out_path: &Path, config: &Config) -> anyhow::Result<()> {
                             .in_scope(|| {
                                 generate_api_subset_bindings(
                                     out_path, config, api_subset_name, api_subset,
-                                    base_files, &ApiSubsetPass::Functions,
+                                    base_files_ref, &ApiSubsetPass::Functions,
                                 )?;
                                 Ok(())
                             })
@@ -990,6 +977,16 @@ fn main() -> anyhow::Result<()> {
             join_worker_threads(thread_join_handles)?;
             Ok::<(), anyhow::Error>(())
         })?;
+
+        let mut types_names: Vec<std::path::PathBuf> = vec![];
+        for (name, _) in API_SUBSET_CONFIGS.into_iter() {
+            let name = format!("{name}_types.rs");
+            types_names.push(out_path.join(name));
+        }
+
+        types_names.push(out_path.join("base_types.rs"));
+
+        wdk_build::syn::traits::ident_list(&types_names, &out_path)?;
 
         Ok::<(), anyhow::Error>(())
     })?;

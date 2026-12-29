@@ -386,9 +386,9 @@ checksum = "3b3cff922bd51709b605d9ead9aa71031d81447142d828eb4a6eba76fe619f9b"
 
 [[package]]
 name = "prettyplease"
-version = "0.2.31"
+version = "0.2.37"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5316f57387668042f561aae71480de936257848f9c43ce528e311d89a07cadeb"
+checksum = "479ca8adacdd7ce8f1fb39ce9ecccbfe93a3f1344b3d0d97f20bc0196208f62b"
 dependencies = [
  "proc-macro2",
  "syn",
@@ -710,6 +710,8 @@ dependencies = [
  "clap",
  "clap-cargo",
  "paste",
+ "prettyplease",
+ "quote",
  "regex",
  "rustversion",
  "semver",
@@ -755,6 +757,7 @@ dependencies = [
  "cargo_metadata",
  "cc",
  "cfg-if",
+ "regex",
  "rustversion",
  "serde_json",
  "thiserror",
