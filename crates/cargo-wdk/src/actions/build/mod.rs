@@ -34,9 +34,9 @@ use wdk_build::{
     metadata::{TryFromCargoMetadataError, Wdk},
 };
 
-use crate::actions::cargo::cargo_path;
 #[double]
 use crate::providers::{exec::CommandExec, fs::Fs, metadata::Metadata, wdk_build::WdkBuild};
+use crate::{actions::cargo::cargo_path, args::StringArg};
 
 const X86_64_TARGET_TRIPLE_NAME: &str = "x86_64-pc-windows-msvc";
 const AARCH64_TARGET_TRIPLE_NAME: &str = "aarch64-pc-windows-msvc";
@@ -86,9 +86,9 @@ pub struct BuildActionParams<'a> {
     pub profile: Option<&'a Profile>,
     pub target_arch: Option<CpuArchitecture>,
     pub sign_mode: SignMode,
-    pub inf2cat_args: Option<Vec<String>>,
-    pub stampinf_args: Option<Vec<String>>,
-    pub infverif_args: Option<Vec<String>>,
+    pub inf2cat_args: Option<Vec<StringArg>>,
+    pub stampinf_args: Option<Vec<StringArg>>,
+    pub infverif_args: Option<Vec<StringArg>>,
     pub is_sample_class: bool,
     pub locked: bool,
     pub workspace: bool,
@@ -104,9 +104,9 @@ pub struct BuildAction<'a> {
     profile: Option<&'a Profile>,
     target_arch: Option<CpuArchitecture>,
     sign_mode: SignMode,
-    inf2cat_args: Option<Vec<String>>,
-    stampinf_args: Option<Vec<String>>,
-    infverif_args: Option<Vec<String>>,
+    inf2cat_args: Option<Vec<StringArg>>,
+    stampinf_args: Option<Vec<StringArg>>,
+    infverif_args: Option<Vec<StringArg>>,
     is_sample_class: bool,
     locked: bool,
     workspace: bool,

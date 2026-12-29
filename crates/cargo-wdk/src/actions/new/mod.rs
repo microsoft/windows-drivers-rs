@@ -346,6 +346,7 @@ mod tests {
 
     use crate::{
         actions::new::{DriverType, NewAction, NewActionError},
+        args::StringArg,
         providers::{
             error::{CommandError, FileError},
             exec::MockCommandExec,
@@ -712,20 +713,20 @@ mod tests {
             expected_flag: Option<String>,
         ) -> Self {
             let expected_path = self.path.to_string_lossy().to_string();
+            let expected_prefix =
+                ["new", "--lib", &expected_path].map(|arg| StringArg::Plain(arg.to_string()));
+            let expected_flag = expected_flag.map(StringArg::Plain);
             let expected_cargo = std::env::var_os("CARGO").expect("run tests through cargo test");
             self.mock_exec
                 .expect_run()
                 .withf(move |command, args, _env, working_dir| {
                     let matched = command.as_ref() == Path::new(&expected_cargo)
                         && working_dir.is_none()
-                        && args.len() >= 3
-                        && args[0] == "new"
-                        && args[1] == "--lib"
-                        && args[2] == expected_path;
+                        && args.starts_with(&expected_prefix);
 
-                    expected_flag.as_ref().map_or(matched, |flag| {
-                        matched && args.len() > 3 && args[3] == flag.as_str()
-                    })
+                    expected_flag
+                        .as_ref()
+                        .map_or(matched, |flag| matched && args.get(3) == Some(flag))
                 })
                 .returning(move |_, _, _, _| match override_output.clone() {
                     Some(output) => match output.status.code() {

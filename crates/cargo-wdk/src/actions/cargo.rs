@@ -7,6 +7,7 @@ use std::{ffi::OsString, path::Path, process::Output};
 use anyhow::{Result, anyhow};
 use mockall_double::double;
 
+use crate::args::StringArg;
 #[double]
 use crate::providers::exec::CommandExec;
 
@@ -32,5 +33,9 @@ pub fn run_cargo(
     working_dir: Option<&Path>,
 ) -> Result<Output> {
     let cargo = cargo_path()?;
-    Ok(command_exec.run(&cargo, args, None, working_dir)?)
+    let args: Vec<StringArg> = args
+        .iter()
+        .map(|&arg| StringArg::Plain(arg.to_string()))
+        .collect();
+    Ok(command_exec.run(&cargo, &args, None, working_dir)?)
 }
