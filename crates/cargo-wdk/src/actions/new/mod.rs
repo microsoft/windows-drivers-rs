@@ -286,10 +286,8 @@ impl<'a> NewAction<'a> {
             NewActionError::TemplateNotFound(inx_template_path.to_string_lossy().into_owned())
         })?;
         let inx_content = String::from_utf8_lossy(inx_template_file.contents()).to_string();
-        let substituted_inx_content = inx_content.replace(
-            "##driver_name_placeholder##",
-            &underscored_driver_crate_name,
-        );
+        let substituted_inx_content =
+            inx_content.replace("$drivername$", &underscored_driver_crate_name);
         let inx_output_path = self
             .path
             .join(format!("{underscored_driver_crate_name}.inx"));

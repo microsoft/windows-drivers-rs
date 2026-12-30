@@ -1,13 +1,13 @@
 ;
-; ##driver_name_placeholder##.inf
+; $drivername$.inf
 ;
 
 [Version]
 Signature   = "$WINDOWS NT$"
-Class       = ; TODO: specify appropriate Class
-ClassGuid   = ; TODO: specify appropriate ClassGuid
+Class       = System ; TODO: specify appropriate Class
+ClassGuid   = {4d36e97d-e325-11ce-bfc1-08002be10318} ; TODO: specify appropriate ClassGuid
 Provider    = %ManufacturerName%
-CatalogFile = ##driver_name_placeholder##.cat
+CatalogFile = $drivername$.cat
 DriverVer   = ; TODO: set DriverVer in stampinf property pages
 PnpLockdown = 1
 
@@ -18,7 +18,7 @@ DefaultDestDir = 13
 1 = %DiskName%,,,""
 
 [SourceDisksFiles]
-##driver_name_placeholder##.sys  = 1,,
+$drivername$.sys  = 1,,
 
 ;*****************************************
 ; Install Section
@@ -28,35 +28,35 @@ DefaultDestDir = 13
 %ManufacturerName% = Standard,NT$ARCH$.10.0...16299 ; %13% support introduced in build 16299
 
 [Standard.NT$ARCH$.10.0...16299]
-%##driver_name_placeholder##.DeviceDesc% = ##driver_name_placeholder##_Device, Root\##driver_name_placeholder## ; TODO: edit hw-id
+%$drivername$.DeviceDesc% = $drivername$_Device, Root\$drivername$ ; TODO: edit hw-id
 
-[##driver_name_placeholder##_Device.NT]
+[$drivername$_Device.NT]
 CopyFiles = File_Copy
 
 [File_Copy]
-##driver_name_placeholder##.sys
+$drivername$.sys
 
 ;-------------- Service installation
-[##driver_name_placeholder##_Device.NT.Services]
-AddService = ##driver_name_placeholder##,%SPSVCINST_ASSOCSERVICE%, ##driver_name_placeholder##_Service_Inst
+[$drivername$_Device.NT.Services]
+AddService = $drivername$,%SPSVCINST_ASSOCSERVICE%, $drivername$_Service_Inst
 
-; -------------- KMDF driver install sections
-[##driver_name_placeholder##_Service_Inst]
-DisplayName    = %##driver_name_placeholder##.SVCDESC%
+; -------------- $drivername$ driver install sections
+[$drivername$_Service_Inst]
+DisplayName    = %$drivername$.SVCDESC%
 ServiceType    = 1               ; SERVICE_KERNEL_DRIVER
 StartType      = 3               ; SERVICE_DEMAND_START
 ErrorControl   = 1               ; SERVICE_ERROR_NORMAL
-ServiceBinary  = %13%\##driver_name_placeholder##.sys
+ServiceBinary  = %13%\$drivername$.sys
 
-[##driver_name_placeholder##_Device.NT.Wdf]
-KmdfService = ##driver_name_placeholder##, ##driver_name_placeholder##_wdfsect
+[$drivername$_Device.NT.Wdf]
+KmdfService = $drivername$, $drivername$_wdfsect
 
-[##driver_name_placeholder##_wdfsect]
+[$drivername$_wdfsect]
 KmdfLibraryVersion = $KMDFVERSION$
 
 [Strings]
 SPSVCINST_ASSOCSERVICE = 0x00000002
-ManufacturerName = "" ;TODO: Replace with your manufacturer name
-DiskName = "KMDF Installation Disk"
-##driver_name_placeholder##.DeviceDesc = ""
-##driver_name_placeholder##.SVCDESC = ""
+ManufacturerName = "<Your manufacturer name>" ;TODO: Replace with your manufacturer name
+DiskName = "$drivername$ Installation Disk"
+$drivername$.DeviceDesc = "$drivername$ Device"
+$drivername$.SVCDESC = "$drivername$ Service"
