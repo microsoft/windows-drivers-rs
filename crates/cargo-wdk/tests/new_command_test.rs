@@ -5,6 +5,7 @@ use std::path::PathBuf;
 use assert_cmd::{Command, assert::OutputAssertExt};
 use assert_fs::{TempDir, assert::PathAssert, prelude::PathChild};
 use mockall::PredicateBooleanExt;
+use predicates::str::{contains, is_empty};
 use test_utils::create_cargo_wdk_cmd;
 
 #[test]
@@ -71,7 +72,7 @@ fn project_is_created(driver_type: &str) {
             "Skipping driver build due to SKIP_BUILD_IN_CARGO_WDK_NEW_TESTS environment variable"
         );
     } else {
-        verify_project_build(&project_path);
+        verify_project_build(&project_path, driver_type);
     }
 }
 
@@ -130,67 +131,48 @@ fn verify_project_creation(driver_type: &str, tmp_dir: &TempDir) -> PathBuf {
     let driver_name_path = PathBuf::from(&driver_name);
     tmp_dir
         .child(driver_name_path.join("build.rs"))
-        .assert(predicates::str::contains(
-            "wdk_build::configure_wdk_binary_build()",
-        ));
+        .assert(contains("wdk_build::configure_wdk_binary_build()"));
     tmp_dir.child(driver_name_path.join("Cargo.toml")).assert(
-        predicates::str::contains("[package.metadata.wdk.driver-model]").and(
-            predicates::str::contains(format!("driver-type = \"{}\"", driver_type.to_uppercase()))
-                .and(predicates::str::contains("crate-type = [\"cdylib\"]")),
+        contains("[package.metadata.wdk.driver-model]").and(
+            contains(format!("driver-type = \"{}\"", driver_type.to_uppercase()))
+                .and(contains("crate-type = [\"cdylib\"]")),
         ),
     );
     tmp_dir
         .child(driver_name_path.join(format!("{driver_name_underscored}.inx")))
         .assert(
-            predicates::str::contains("[Version]").and(
-                predicates::str::contains(format!("CatalogFile = {driver_name_underscored}.cat"))
-                    .and(
-                        predicates::str::contains("[Manufacturer]")
-                            .and(predicates::str::contains("[Strings]")),
-                    ),
-            ),
+            contains("[Version]")
+                .and(contains(format!(
+                    "CatalogFile = {driver_name_underscored}.cat"
+                )))
+                .and(contains("[Manufacturer]"))
+                .and(contains("[Strings]"))
+                .and(contains("$drivername$").not()),
         );
     tmp_dir
         .child(driver_name_path.join("src").join("lib.rs"))
-        .assert(predicates::str::is_empty().not());
+        .assert(is_empty().not());
     if driver_type == "umdf" {
         tmp_dir
             .child(driver_name_path.join("src").join("lib.rs"))
-            .assert(predicates::str::contains(
-                "wdk_panic::install_panic_hook();",
-            ));
+            .assert(contains("wdk_panic::install_panic_hook();"));
     }
     tmp_dir
         .child(driver_name_path.join(".cargo").join("config.toml"))
-        .assert(predicates::str::contains("target-feature=+crt-static"));
+        .assert(contains("target-feature=+crt-static"));
 
     driver_path
 }
 
-fn verify_project_build(path: &std::path::Path) {
-    // assert if cargo wdk build works on the created driver project
+fn verify_project_build(path: &std::path::Path, driver_type: &str) {
     let mut cmd = create_cargo_wdk_cmd("build", None, None, Some(path));
-
-    let cmd_assertion = cmd.assert().failure();
-    let output = cmd_assertion.get_output();
-    let stderr: String = String::from_utf8_lossy(&output.stderr).into();
-
-    // Assert build output contains expected errors (the INF file is
-    // intentionally incomplete)
-    assert!(
-        stderr.contains(
-            "Required directive Provider missing, empty, or invalid in [Version] section."
-        )
-    );
-    assert!(
-        stderr
-            .contains("Required directive Class missing, empty, or invalid in [Version] section.")
-    );
-    assert!(
-        stderr
-            .contains("Invalid ClassGuid \"\", expecting {XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX}.")
-    );
-    assert!(stderr.contains("INF is NOT VALID"));
+    if driver_type == "wdm" {
+        cmd.assert()
+            .failure()
+            .stderr(contains("Running infverif").and(contains("ERROR(1297)")));
+    } else {
+        cmd.assert().success();
+    }
 }
 
 fn test_command_invocation<F: FnOnce(&str, &str)>(

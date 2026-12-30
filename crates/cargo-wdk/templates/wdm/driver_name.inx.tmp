@@ -1,14 +1,14 @@
 ;
-; ##driver_name_placeholder##.inf
+; $drivername$.inf
 ;
 
 [Version]
 Signature="$WINDOWS NT$"
-Class=; TODO: specify appropriate Class
-ClassGuid=; TODO: specify appropriate Class Guid
+Class=System
+ClassGuid={4d36e97d-e325-11ce-bfc1-08002be10318}
 Provider=%ManufacturerName%
 DriverVer=
-CatalogFile = ##driver_name_placeholder##.cat
+CatalogFile = $drivername$.cat
 PnpLockdown=1
 
 [DestinationDirs]
@@ -25,5 +25,5 @@ DefaultDestDir = 13
 [Standard.NT$ARCH$.10.0...16299]
 
 [Strings]
-ManufacturerName="" ;TODO: Replace with your manufacturer name
-DiskName="##driver_name_placeholder## Source Disk"
+ManufacturerName="<Your manufacturer name>" ;TODO: Replace with your manufacturer name
+DiskName="$drivername$ Source Disk"

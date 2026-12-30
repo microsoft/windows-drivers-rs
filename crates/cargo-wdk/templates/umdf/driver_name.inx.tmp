@@ -1,13 +1,13 @@
 ;
-; ##driver_name_placeholder##.inf
+; $drivername$.inf
 ;
 
 [Version]
 Signature   = "$Windows NT$"
-Class       = ; TODO: specify appropriate Class
-ClassGuid   = ; TODO: specify appropriate ClassGuid
+Class       = System ; TODO: specify appropriate Class
+ClassGuid   = {4d36e97d-e325-11ce-bfc1-08002be10318} ; TODO: specify appropriate ClassGuid
 Provider    = %ManufacturerName%
-CatalogFile = ##driver_name_placeholder##.cat
+CatalogFile = $drivername$.cat
 DriverVer   = ; TODO: set DriverVer in stampinf property pages
 PnpLockdown = 1
 
@@ -16,46 +16,46 @@ PnpLockdown = 1
 %ManufacturerName% = Standard,NT$ARCH$.10.0...22000 ; wudfrd.inf introduced in build 22000
 
 [Standard.NT$ARCH$.10.0...22000]
-%DeviceName% = ##driver_name_placeholder##, Root\##driver_name_placeholder## ; TODO: edit hw-id
+%DeviceName% = MyDevice_Install, Root\$drivername$ ; TODO: edit hw-id
 
 [SourceDisksFiles]
-##driver_name_placeholder##.dll = 1
+$drivername$.dll = 1
 
 [SourceDisksNames]
 1 = %DiskName%
 
 ; =================== UMDF Device ==================================
 
-[##driver_name_placeholder##.NT]
+[MyDevice_Install.NT]
 CopyFiles = UMDriverCopy
 Include = wudfrd.inf
 Needs = WUDFRD.NT
 
-[##driver_name_placeholder##.NT.hw]
+[MyDevice_Install.NT.hw]
 Include = wudfrd.inf
 Needs = WUDFRD.NT.HW
 
-[##driver_name_placeholder##.NT.Services]
+[MyDevice_Install.NT.Services]
 Include = wudfrd.inf
 Needs = WUDFRD.NT.Services
 
-[##driver_name_placeholder##.NT.Wdf]
-UmdfService = ##driver_name_placeholder##,##driver_name_placeholder##_Install
-UmdfServiceOrder = ##driver_name_placeholder##
+[MyDevice_Install.NT.Wdf]
+UmdfService = $drivername$,$drivername$_Install
+UmdfServiceOrder = $drivername$
 
-[##driver_name_placeholder##_Install]
+[$drivername$_Install]
 UmdfLibraryVersion = $UMDFVERSION$ 
-ServiceBinary = %13%\##driver_name_placeholder##.dll
+ServiceBinary = %13%\$drivername$.dll
 
 [DestinationDirs]
 UMDriverCopy = 13
 
 [UMDriverCopy]
-##driver_name_placeholder##.dll
+$drivername$.dll
 
 ; =================== Generic ==================================
 
 [Strings]
-ManufacturerName = "" ;TODO: Replace with your manufacturer name
-DiskName = "##driver_name_placeholder## Installation Disk"
-DeviceName ="##driver_name_placeholder## Device"
+ManufacturerName = "<Your manufacturer name>" ;TODO: Replace with your manufacturer name
+DiskName = "$drivername$ Installation Disk"
+DeviceName ="$drivername$ Device"
