@@ -111,7 +111,12 @@ The crates in this repository are designed to work with `stable` rust. Some of t
 
 To **only build** the workspace: `cargo build --locked --all-features`
 
-To **both** build and package the samples in the workspace: `cargo make --cwd .\crates\<driver-name>`
+To **both** build and package examples:
+
+```pwsh
+cd examples/<example>
+cargo wdk build --sample
+```
 
 ### Quality
 

@@ -1,21 +1,22 @@
 # Sample WDM Rust Driver
 
-## Pre-requisites
+## Prerequisites
 
 * WDK environment (either via eWDK or installed WDK)
 * LLVM
+* `cargo-wdk`
 
 ## Build
 
-* Run `cargo make` in this directory
+* Run `cargo wdk build --sample` in this directory
 
 ## Install
 
 1. Copy the following to the DUT (Device Under Test: the computer you want to test the driver on):
-   1. The driver `package` folder located in the [Cargo Output Directory](https://doc.rust-lang.org/cargo/guide/build-cache.html). The Cargo Output Directory changes based off of build profile, target architecture, etc.
-     * Ex. `<REPO_ROOT>\target\x86_64-pc-windows-msvc\debug\package`, `<REPO_ROOT>\target\x86_64-pc-windows-msvc\release\package`, `<REPO_ROOT>\target\aarch64-pc-windows-msvc\debug\package`, `<REPO_ROOT>\target\aarch64-pc-windows-msvc\release\package`,
-     `<REPO_ROOT>\target\debug\package`,
-     `<REPO_ROOT>\target\release\package`
+   1. The driver package folder located in the [Cargo Output Directory](https://doc.rust-lang.org/cargo/guide/build-cache.html). The Cargo Output Directory changes based off of build profile, target architecture, etc.
+     * Ex. `<REPO_ROOT>\examples\sample-wdm-driver\target\x86_64-pc-windows-msvc\debug\sample_wdm_driver_package`, `<REPO_ROOT>\examples\sample-wdm-driver\target\x86_64-pc-windows-msvc\release\sample_wdm_driver_package`, `<REPO_ROOT>\examples\sample-wdm-driver\target\aarch64-pc-windows-msvc\debug\sample_wdm_driver_package`, `<REPO_ROOT>\examples\sample-wdm-driver\target\aarch64-pc-windows-msvc\release\sample_wdm_driver_package`,
+     `<REPO_ROOT>\examples\sample-wdm-driver\target\debug\sample_wdm_driver_package`,
+     `<REPO_ROOT>\examples\sample-wdm-driver\target\release\sample_wdm_driver_package`
    2. The version of `devgen.exe` from the WDK Developer Tools that matches the architecture of your DUT
      * Ex. `C:\Program Files\Windows Kits\10\Tools\10.0.22621.0\x64\devgen.exe`. Note: This path will vary based off your WDK environment
 2. Install the Certificate on the DUT:
