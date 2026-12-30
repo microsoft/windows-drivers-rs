@@ -227,9 +227,14 @@ pub struct BuildArgs {
     #[arg(long)]
     pub locked: bool,
 
-    /// Pass `--workspace` flag to cargo
+    /// Build all members in the workspace (similar to cargo's `--workspace`
+    /// flag)
     #[arg(long)]
     pub workspace: bool,
+
+    /// Packages to build (similar to cargo's `--package` flag)
+    #[arg(short = 'p', long = "package", value_name = "PACKAGE_NAME", value_parser = parse_package_name)]
+    pub packages: Vec<String>,
 
     #[command(flatten)]
     #[clap(next_help_heading = "Feature Selection")]
@@ -455,6 +460,21 @@ impl TypedValueParser for PassthroughArgsParser {
     }
 }
 
+fn parse_package_name(name: &str) -> Result<String, String> {
+    if name.is_empty()
+        || name.contains(['*', '?', '[', ']', '@', ':', '/', '\\', '#'])
+        || name.starts_with('-')
+    {
+        return Err(
+            "invalid or unsupported package name; only exact package names are supported (e.g. \
+             `my_driver`)"
+                .into(),
+        );
+    }
+
+    Ok(name.to_string())
+}
+
 /// Subcommands
 #[derive(Debug, Subcommand)]
 pub enum Subcmd {
@@ -542,6 +562,7 @@ impl Cli {
                         is_sample_class: cli_args.sample,
                         locked: cli_args.locked,
                         workspace: cli_args.workspace,
+                        packages: &cli_args.packages,
                         target_platform: cli_args.target_platform.into(),
                         features: &cli_args.features,
                         verbosity_level: self.verbose,
@@ -636,6 +657,54 @@ mod tests {
             match Cli::try_parse_from(command_line)?.sub_cmd {
                 Subcmd::Build(build_args) => Ok(build_args),
                 _ => unreachable!("build subcommand was requested"),
+            }
+        }
+
+        #[test]
+        fn accepts_packages_with_workspace() {
+            let args =
+                parse_build_args(&["-p", "driver-a", "--package", "driver_b", "--workspace"])
+                    .expect("args parse");
+            assert_eq!(args.packages, ["driver-a", "driver_b"]);
+            assert!(args.workspace);
+        }
+
+        #[test]
+        fn rejects_package_flag_without_a_value() {
+            for flag in ["-p", "--package"] {
+                let err = parse_build_args(&[flag]).expect_err("expected a missing package value");
+                assert_eq!(
+                    err.kind(),
+                    clap::error::ErrorKind::InvalidValue,
+                    "{flag}: {err}"
+                );
+            }
+        }
+
+        #[test]
+        fn rejects_package_names_starting_with_a_hyphen() {
+            let err = parse_build_args(&["--package=--locked"]).expect_err("expected invalid name");
+            assert!(
+                err.to_string()
+                    .contains("invalid or unsupported package name"),
+                "unexpected error: {err}"
+            );
+        }
+
+        #[test]
+        fn rejects_unsupported_package_names() {
+            for spec in [
+                "driver_*",
+                "driver?",
+                "driver[12]",
+                "driver@1.0",
+                "driver:1.0",
+            ] {
+                let err = parse_build_args(&["-p", spec]).expect_err("expected invalid name");
+                assert!(
+                    err.to_string()
+                        .contains("invalid or unsupported package name")
+                );
             }
         }
 
