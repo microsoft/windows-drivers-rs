@@ -48,7 +48,7 @@ jobs:
       # Once taplo ships a release with field-level `keys` matching, this can
       # be simplified back to install-action with a normal version pin.
       - name: Install taplo-cli from pinned revision b673b44d
-        uses: taiki-e/cache-cargo-install-action@9ee83daaa7b96a6fab930949ecf1122bba04a389 # v3.0.8
+        uses: taiki-e/cache-cargo-install-action@ff732f58f8cb7e73ed886cac63425e7da167a519 # v3.0.9
         with:
           tool: taplo-cli
           git: https://github.com/tamasfe/taplo
