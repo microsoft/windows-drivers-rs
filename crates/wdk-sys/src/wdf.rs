@@ -6,8 +6,16 @@
 //! This module contains all bindings to functions, constants, methods,
 //! constructors and destructors in `wdf.h`. Types are not included in this
 //! module, but are available in the top-level `wdk_sys` module.
+//!
+//! It also has Rust versions of some `WDF_*_INIT` functions. They return the
+//! initialized structure instead of writing to an out parameter, and `Size` is
+//! always the size the driver was compiled with. The C versions can pick a
+//! smaller size when the driver runs on an older framework.
 
 pub use bindings::*;
+pub use init::*;
+
+mod init;
 
 #[allow(missing_docs)]
 #[allow(clippy::unreadable_literal)]

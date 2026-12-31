@@ -15,7 +15,7 @@ target-kmdf-version-minor = 33
 
 [dev-dependencies]
 wdk-macros-tests.path = "../wdk-macros-tests"
-wdk-sys.path = "../../crates/wdk-sys"
+wdk-sys = { features = ["test-stubs"], path = "../../crates/wdk-sys" }
 
 [features]
 nightly = ["wdk-sys/nightly"]
