@@ -5,8 +5,7 @@
 //! functions in the WDF headers, so bindgen does not generate bindings for
 //! them.
 //!
-//! Each one returns the initialized structure instead of writing to an out
-//! parameter. `Size` is always the size the driver was compiled with.
+//! The docs of the `wdf` module say how they differ from the C versions.
 
 use crate::types::{
     _WDF_EXECUTION_LEVEL,
@@ -68,7 +67,8 @@ pub fn WDF_OBJECT_ATTRIBUTES_INIT() -> WDF_OBJECT_ATTRIBUTES {
 /// default queue. See [WDF_IO_QUEUE_CONFIG_INIT](https://learn.microsoft.com/en-us/windows-hardware/drivers/ddi/wdfio/nf-wdfio-wdf_io_queue_config_init).
 ///
 /// For parallel queues, this also removes the limit on how many requests the
-/// framework presents at once. A zeroed structure leaves that limit at `0`.
+/// framework presents at once. A zeroed structure leaves that limit at `0`, so
+/// the queue would never present a request.
 #[must_use]
 #[allow(non_snake_case)]
 pub fn WDF_IO_QUEUE_CONFIG_INIT(dispatch_type: WDF_IO_QUEUE_DISPATCH_TYPE) -> WDF_IO_QUEUE_CONFIG {
