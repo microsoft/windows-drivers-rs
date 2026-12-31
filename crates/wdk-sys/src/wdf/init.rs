@@ -8,7 +8,21 @@
 //! Each one returns the initialized structure instead of writing to an out
 //! parameter. `Size` is always the size the driver was compiled with.
 
-use crate::types::*;
+use crate::types::{
+    _WDF_EXECUTION_LEVEL,
+    _WDF_IO_QUEUE_DISPATCH_TYPE,
+    _WDF_SYNCHRONIZATION_SCOPE,
+    _WDF_TRI_STATE,
+    PFN_WDF_DRIVER_DEVICE_ADD,
+    PFN_WDF_TIMER,
+    ULONG,
+    WDF_DRIVER_CONFIG,
+    WDF_IO_QUEUE_CONFIG,
+    WDF_IO_QUEUE_DISPATCH_TYPE,
+    WDF_OBJECT_ATTRIBUTES,
+    WDF_REQUEST_SEND_OPTIONS,
+    WDF_TIMER_CONFIG,
+};
 
 /// Returns the size of `T` as the [`ULONG`] that WDF structures store in their
 /// `Size` field.
