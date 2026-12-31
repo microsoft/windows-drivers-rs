@@ -8,6 +8,9 @@
 //! module, but are available in the top-level `wdk_sys` module.
 
 pub use bindings::*;
+pub use init::*;
+
+mod init;
 
 #[allow(missing_docs)]
 #[allow(clippy::unreadable_literal)]
