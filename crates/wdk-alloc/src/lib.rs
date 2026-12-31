@@ -32,6 +32,8 @@ mod kernel_mode {
 
     use wdk_sys::{
         POOL_FLAG_NON_PAGED,
+        POOL_FLAG_NON_PAGED_EXECUTE,
+        POOL_FLAGS,
         SIZE_T,
         ULONG,
         ntddk::{ExAllocatePool2, ExFreePool},
@@ -49,6 +51,27 @@ mod kernel_mode {
     // convenient to reverse the order for readability in tooling (ie. Windbg)
     const RUST_TAG: ULONG = u32::from_ne_bytes(*b"rust");
 
+    /// Pool flags every allocation from this allocator is made with.
+    ///
+    /// `POOL_FLAG_NON_PAGED` is the *non-executable* non-paged pool -- the
+    /// header spells it "Non paged pool NX" (`km/wdm.h`). Its sibling
+    /// `POOL_FLAG_NON_PAGED_EXECUTE` is executable kernel memory, and handing
+    /// that out for general Rust allocations would give every heap buffer in
+    /// every consumer of this crate the executable bit for no reason -- a
+    /// security regression that no functional test would notice, because
+    /// executable memory works perfectly well for storing data.
+    const POOL_FLAGS_USED: POOL_FLAGS = POOL_FLAG_NON_PAGED;
+
+    // Enforce the choice above at build time rather than trusting the constant
+    // name to stay meaningful. This catches both a `NON_PAGED` ->
+    // `NON_PAGED_EXECUTE` edit and the subtler case of the executable bit being
+    // OR-ed into a flag set that still mentions NX.
+    const _: () = assert!(
+        POOL_FLAGS_USED & POOL_FLAG_NON_PAGED_EXECUTE == 0,
+        "wdk-alloc must never allocate from executable non-paged pool: general-purpose Rust \
+         allocations have no need of the executable bit, and granting it weakens every consumer"
+    );
+
     // SAFETY: This is safe because the Wdk allocator:
     //         1. can never unwind since it can never panic
     //         2. has implementations of alloc and dealloc that maintain layout
@@ -59,7 +82,7 @@ mod kernel_mode {
             let ptr =
                 // SAFETY: `ExAllocatePool2` is safe to call from any `IRQL` <= `DISPATCH_LEVEL` since its allocating from `POOL_FLAG_NON_PAGED`
                 unsafe {
-                    ExAllocatePool2(POOL_FLAG_NON_PAGED, layout.size() as SIZE_T, RUST_TAG)
+                    ExAllocatePool2(POOL_FLAGS_USED, layout.size() as SIZE_T, RUST_TAG)
                 };
             if ptr.is_null() {
                 return core::ptr::null_mut();

@@ -106,6 +106,11 @@ impl<const N: usize> FormatBuffer<N> {
     /// Panics if the buffer contains no NUL byte. This should never happen
     /// in practice — the NUL invariant is maintained by all mutation methods.
     #[must_use]
+    #[expect(
+        clippy::panic,
+        reason = "unreachable while the NUL invariant holds, and a `const fn` cannot report it \
+                  any other way"
+    )]
     pub const fn as_c_str(&self) -> &CStr {
         // Only scan up to `used + 1` — the NUL is guaranteed at `buffer[used]`.
         match CStr::from_bytes_until_nul(self.buffer.split_at(self.used + 1).0) {
